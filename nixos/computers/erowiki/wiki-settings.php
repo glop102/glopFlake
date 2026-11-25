@@ -34,6 +34,9 @@ $wgVectorShowSkinPreferences = true;
 // The module loads ConfirmEdit itself; this adds the Turnstile captcha
 // module. $wgTurnstileSiteKey / $wgTurnstileSecretKey come from secrets.php.
 wfLoadExtension( 'ConfirmEdit/Turnstile' );
+// Loading the module only makes it available. Without this ConfirmEdit keeps
+// its default, a trivial arithmetic question that spam bots solve.
+$wgCaptchaClass = 'Turnstile';
 
 function makeFooterLink_Url( string $footerText, string $Url ) {
 	return \MediaWiki\Html\Html::element( 'a',
