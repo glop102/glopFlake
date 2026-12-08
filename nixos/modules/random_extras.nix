@@ -11,7 +11,7 @@
     services.locate.enable = true;
     environment.systemPackages = with pkgs; [
       usbutils
-      vim
+      vim-glop
     ];
   };
 }

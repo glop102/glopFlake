@@ -12,7 +12,7 @@
     environment.systemPackages = with pkgs; [
       htop
       btop
-      vim
+      vim-glop
       coreutils
       git
       curl

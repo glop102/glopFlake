@@ -9,7 +9,7 @@
   config = {
     services.qemuGuest.enable = true;
 
-    environment.systemPackages = [ pkgs.vim ];
+    environment.systemPackages = [ pkgs.vim-glop ];
 
     glopFlake = {
       users.enable = true;
