@@ -32,6 +32,7 @@
       packages = forAllSystems (system: {
         inherit (self.legacyPackages.${system})
           hello-static
+          nas-verify
           ;
       });
       apps.x86_64-linux = import ./apps.nix {
