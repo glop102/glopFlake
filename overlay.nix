@@ -34,6 +34,9 @@ final: prev: {
   });
 
   sway_bar_status = final.callPackage (import ./pkgs/sway_bar_status) { };
-  example_bash_completion = final.callPackage (import ./pkgs/example_bash_completion) {};
+  example_bash_completion = final.callPackage (import ./pkgs/example_bash_completion) { };
   nas-verify = final.callPackage ./pkgs/nas-verify { };
+  # Self-mounting single-file executables of a closure, for hosts without Nix
+  squashfsBundle = final.callPackage ./pkgs/squashfs-bundle { };
+  nas-verify-bundle = final.squashfsBundle { drv = final.nas-verify; };
 }
