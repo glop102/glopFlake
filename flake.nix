@@ -33,6 +33,7 @@
         inherit (self.legacyPackages.${system})
           hello-static
           nas-verify
+          nas-verify-bundle
           ;
       });
       apps.x86_64-linux = import ./apps.nix {
