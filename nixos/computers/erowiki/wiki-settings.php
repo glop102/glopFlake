@@ -38,6 +38,18 @@ wfLoadExtension( 'ConfirmEdit/Turnstile' );
 // its default, a trivial arithmetic question that spam bots solve.
 $wgCaptchaClass = 'Turnstile';
 
+// Some spammers still get through Turnstile (it looks like paid solving), and
+// each one creates a single page right after signing up: a User: page with a
+// link, or a junk article. New accounts may edit existing pages but cannot
+// create pages until autoconfirmed. Kept deliberately low to start; raise the
+// age/count if spam continues.
+$wgGroupPermissions['user']['createpage'] = false;
+$wgGroupPermissions['autoconfirmed']['createpage'] = true;
+$wgAutoConfirmAge = 1 * 86400; // 1 day
+$wgAutoConfirmCount = 1;       // 1 edit
+// Captcha on page creation too; autoconfirmed users skip it (skipcaptcha).
+$wgCaptchaTriggers['create'] = true;
+
 function makeFooterLink_Url( string $footerText, string $Url ) {
 	return \MediaWiki\Html\Html::element( 'a',
 		[
