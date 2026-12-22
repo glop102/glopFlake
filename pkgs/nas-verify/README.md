@@ -31,9 +31,9 @@ Useful options: `-j N` (parallel files, default 8; ffmpeg threads are capped to
 cores/N), `--recheck` (ignore previous results), `--exclude NAME` (dirs to skip;
 `.zfs`, `.snapshot`, `@eaDir`, `$RECYCLE.BIN` by default), `-v` (print warnings live),
 `--stall S` (kill a checker whose process tree has read nothing for S seconds,
-default 600), `--max-time S` (hard per-file cap, off by default).
+default 60).
 
-There is deliberately no size-based timeout: decode cost scales with pixels, not
+There is deliberately no per-file time limit, only the stall check: decode cost scales with pixels, not
 bytes, so a 4K HEVC 10-bit remux can take longer than its runtime to verify
 (~1.5 MiB/s per job), and a low-bitrate 1080p HEVC episode is slower per MiB still.
 
@@ -42,6 +42,12 @@ whose stored status is STATUS, straight from the DB. New files are not picked up
 (run a normal scan for those). Rows that no longer point at a regular file
 (deleted, walk-error directories, non-UTF-8 names stored escaped) are reported as
 `[retry skip]` and left as they are.
+
+Several scans (and `report`) can share one DB at the same time, e.g. one per
+pool: the DB runs in WAL mode and each result is committed on its own. Give them
+non-overlapping roots, or both will check the shared files. The switch to WAL
+happens the first time the new code opens a DB and needs a moment when nothing
+else has it open; until then it prints a note and keeps the old mode.
 
 Query the DB directly for anything else:
 `nix shell nixpkgs#sqlite -c sqlite3 ~/nas-verify.sqlite "select status,count(*) from results group by 1"`

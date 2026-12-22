@@ -25,7 +25,7 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import magic
 import pillow_heif
@@ -57,8 +57,6 @@ class Ctx:
     """Per-file limits handed to every checker (and on to run())."""
     threads: int     # ffmpeg threads per job
     stall: float     # kill after this many seconds without read progress
-    max_time: float  # hard per-file cap, 0 = none
-    t0: float = field(default_factory=time.monotonic)
 
 
 class CheckTimeout(Exception):
@@ -92,7 +90,7 @@ def tree_rchar(pid):
 
 def run(cmd, ctx, stdout=subprocess.PIPE, stderr=subprocess.STDOUT):
     """Run cmd -> (returncode, output). Raises CheckTimeout if the process tree
-    stops reading for ctx.stall seconds or the file exceeds ctx.max_time.
+    stops reading for ctx.stall seconds.
     There is no size-based deadline: decode cost scales with pixels, not bytes
     (4K HEVC can run <1.5 MiB/s per job), so only a stalled reader is killed.
     Children are tracked so an interrupt can kill them instead of orphaning them."""
@@ -119,9 +117,7 @@ def run(cmd, ctx, stdout=subprocess.PIPE, stderr=subprocess.STDOUT):
                 last_io, last_change = io, now
             elif now - last_change >= ctx.stall:
                 raise CheckTimeout(f"stalled: no read progress for {now - last_change:.0f}s "
-                                   f"({human(io)} read, {now - ctx.t0:.0f}s elapsed)")
-            if ctx.max_time and now - ctx.t0 >= ctx.max_time:
-                raise CheckTimeout(f"exceeded --max-time {ctx.max_time:.0f}s")
+                                   f"({human(io)} read)")
     except BaseException:
         kill_tree(p)
         p.communicate()
@@ -530,7 +526,8 @@ def pick_checker(mime, path):
 # per-file work
 
 def check_file(path, st, args):
-    ctx = Ctx(args.threads, args.stall, args.max_time)
+    started = time.monotonic()
+    ctx = Ctx(args.threads, args.stall)
     mime = mime_of(path) if st.st_size else "error/empty"
     name, fn = ("none", None) if mime.startswith("error/") else pick_checker(mime, path)
     if mime == "error/empty":
@@ -551,7 +548,7 @@ def check_file(path, st, args):
             status, detail = "error", f"{type(e).__name__}: {e}"[:500]
     return dict(path=path, size=st.st_size, mtime=int(st.st_mtime), mime=mime,
                 checker=name, status=status, detail=detail,
-                seconds=round(time.monotonic() - ctx.t0, 3), checked_at=int(time.time()))
+                seconds=round(time.monotonic() - started, 3), checked_at=int(time.time()))
 
 
 SCHEMA = """
@@ -579,7 +576,19 @@ INSERT = (f"INSERT OR REPLACE INTO results ({','.join(COLUMNS)}) "
 
 
 def open_db(path):
-    db = sqlite3.connect(path)
+    """Autocommit + WAL so several scans can share one DB: every INSERT is its
+    own transaction, holding the write lock for microseconds; WAL with
+    synchronous=NORMAL makes those commits cheap (no fsync each) and lets
+    readers run alongside the writer. A writer that does collide waits up to
+    `timeout` seconds instead of failing."""
+    db = sqlite3.connect(path, timeout=60, autocommit=True)
+    try:
+        # persistent: the first open converts (needs a moment with no other
+        # user), every later open is a no-op even with other writers attached
+        db.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.OperationalError as e:
+        print(f"[db] could not switch to WAL ({e}); continuing in the current mode", file=sys.stderr)
+    db.execute("PRAGMA synchronous=NORMAL")
     db.executescript(SCHEMA)
     return db
 
@@ -650,12 +659,19 @@ def cmd_scan(args):
         for p, s, m in db.execute("SELECT path,size,mtime FROM results"):
             known[p] = (s, m)
 
+    def save(r):
+        r = {k: db_text(v) for k, v in r.items()}
+        try:
+            db.execute(INSERT, r)
+        except Exception as e:  # noqa: BLE001 - never let one row kill a multi-hour scan
+            print(f"\r\033[K[DB ERROR] {r['path']}: {type(e).__name__}: {e}", file=sys.stderr)
+        return r
+
     def on_error(e):
         p = getattr(e, "filename", "?")
         print(f"\n[walk error] {p}: {e}", file=sys.stderr)
-        db.execute(INSERT, dict(path=db_text(str(p)), size=0, mtime=0, mime="error/walk",
-                                checker="walk", status="error", detail=db_text(f"walk: {e}"),
-                                seconds=0, checked_at=int(time.time())))
+        save(dict(path=str(p), size=0, mtime=0, mime="error/walk", checker="walk", status="error",
+                  detail=f"walk: {e}", seconds=0, checked_at=int(time.time())))
 
     counts = {}
     done = skipped = 0
@@ -665,20 +681,13 @@ def cmd_scan(args):
 
     def record(r):
         nonlocal done, bytes_done
-        r = {k: db_text(v) for k, v in r.items()}
-        try:
-            db.execute(INSERT, r)
-        except Exception as e:  # noqa: BLE001 - never let one row kill a multi-hour scan
-            print(f"\r\033[K[DB ERROR] {r['path']}: {type(e).__name__}: {e}", file=sys.stderr)
+        r = save(r)
         done += 1
         bytes_done += r["size"]
         counts[r["status"]] = counts.get(r["status"], 0) + 1
         if r["status"] in ("fail", "error") or (args.verbose and r["status"] == "warn"):
             print(f"\r\033[K[{r['status'].upper()}] {r['path']}  ({r['mime']}, {r['checker']}): {r['detail']}",
                   file=sys.stderr)
-        if done % 200 == 0:
-            db.commit()
-
     def progress(force=False):
         nonlocal last_print
         now = time.monotonic()
@@ -727,7 +736,6 @@ def cmd_scan(args):
             record(f.result())
     else:
         ex.shutdown()
-    db.commit()
     progress(force=True)
     print(file=sys.stderr)
     if interrupted:
@@ -789,10 +797,8 @@ def main():
                             "new files are not picked up (repeatable: --retry fail --retry error)")
     s.add_argument("--exclude", action="append", default=[".zfs", ".snapshot", "@eaDir", "$RECYCLE.BIN"],
                    help="directory names to skip (repeatable)")
-    s.add_argument("--stall", type=float, default=600,
-                   help="kill a checker that has read nothing for this many seconds (default 600)")
-    s.add_argument("--max-time", type=float, default=0,
-                   help="hard per-file limit in seconds; 0 = none (default)")
+    s.add_argument("--stall", type=float, default=60,
+                   help="kill a checker that has read nothing for this many seconds (default 60)")
     s.add_argument("-v", "--verbose", action="store_true", help="also print warnings as they happen")
 
     r = sub.add_parser("report", help="summarize an existing DB")
