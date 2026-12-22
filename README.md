@@ -13,6 +13,11 @@
 
 - Configure Sway idle and suspend locking.
 - Add flake checks for NixOS and Disko outputs.
+- `pkgs/squashfs-bundle`: make the launcher need only `/bin/sh` from the host.
+  It currently uses the host's bash, util-linux (`unshare`, `mount`, `umount`)
+  and coreutils (`dd`, `chroot`, `env`, ...). Embed a static busybox next to
+  `squashfuse_ll` and rewrite the launcher header in POSIX sh, extracting
+  busybox with `dd`/`tail -c` before using it for the rest.
 
 ### Formatting
 
