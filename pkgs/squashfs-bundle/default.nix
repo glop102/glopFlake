@@ -15,8 +15,6 @@
   drv,
   exe ? lib.getExe drv,
   name ? "${drv.pname or drv.name}-bundle",
-  # Bytes reserved for the launcher script (a multiple of 4096)
-  launcherSize ? 8192,
   comp ? "zstd -Xcompression-level 19",
   # squashfs block size; larger blocks compress noticeably better
   blockSize ? "1M",
@@ -41,10 +39,6 @@
   # Added to exclude, to keep the defaults
   extraExclude ? [ ],
 }:
-
-assert lib.assertMsg (
-  lib.mod launcherSize 4096 == 0
-) "squashfsBundle: launcherSize must be a multiple of 4096";
 
 let
   closure = closureInfo {
@@ -76,19 +70,22 @@ runCommand name
     fuseBlocks=$(( ($(stat -c %s fuse.bin) + 4095) / 4096 ))
     truncate -s $((fuseBlocks * 4096)) fuse.bin
 
-    substitute ${./launcher.sh} launcher.sh \
-      --subst-var-by fuseOffset ${toString launcherSize} \
-      --subst-var-by fuseBlocks $fuseBlocks \
-      --subst-var-by imageOffset $(( ${toString launcherSize} + fuseBlocks * 4096 )) \
-      --subst-var-by bash ${bashNonInteractive}/bin/bash \
-      --subst-var-by entry ${exe}
-
-    size=$(stat -c %s launcher.sh)
-    if [ "$size" -gt ${toString launcherSize} ]; then
-      echo "launcher is $size bytes, larger than launcherSize ${toString launcherSize}" >&2
-      exit 1
-    fi
-    truncate -s ${toString launcherSize} launcher.sh
+    # The launcher holds its own length (as the offsets), so pad it to whole
+    # 4 KiB blocks and re-substitute until the offsets fit in the space they name.
+    # Terminates: the script only grows when an offset gains a digit.
+    fuseOffset=4096
+    while :; do
+      substitute ${./launcher.sh} launcher.sh \
+        --subst-var-by fuseOffset $fuseOffset \
+        --subst-var-by fuseBlocks $fuseBlocks \
+        --subst-var-by imageOffset $(( fuseOffset + fuseBlocks * 4096 )) \
+        --subst-var-by bash ${bashNonInteractive}/bin/bash \
+        --subst-var-by entry ${exe}
+      need=$(( ($(stat -c %s launcher.sh) + 4095) / 4096 * 4096 ))
+      [ "$need" -le "$fuseOffset" ] && break
+      fuseOffset=$need
+    done
+    truncate -s $fuseOffset launcher.sh
 
     mkdir -p $out/bin
     cat launcher.sh fuse.bin image.squashfs > $out/bin/${name}
