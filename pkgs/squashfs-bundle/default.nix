@@ -7,7 +7,7 @@
   runCommand,
   closureInfo,
   squashfsTools,
-  bash,
+  bashNonInteractive,
   pkgsStatic,
 }:
 
@@ -18,17 +18,47 @@
   # Bytes reserved for the launcher script (a multiple of 4096)
   launcherSize ? 8192,
   comp ? "zstd -Xcompression-level 19",
+  # squashfs block size; larger blocks compress noticeably better
+  blockSize ? "1M",
+  # mksquashfs -wildcards patterns ("..." = at any depth) for files that are
+  # never needed at runtime: build-time artifacts, docs, translations, and the
+  # optimized-bytecode copies Python only loads under -O/-OO
+  exclude ? [
+    "... *.a"
+    "... include"
+    "... pkgconfig"
+    "... cmake"
+    "... share/man"
+    "... share/doc"
+    "... share/info"
+    "... share/gtk-doc"
+    "... share/locale"
+    "... share/i18n"
+    "... *.opt-1.pyc"
+    "... *.opt-2.pyc"
+    "... config-3.*-*-linux-gnu"
+  ],
+  # Added to exclude, to keep the defaults
+  extraExclude ? [ ],
 }:
+
+assert lib.assertMsg (
+  lib.mod launcherSize 4096 == 0
+) "squashfsBundle: launcherSize must be a multiple of 4096";
 
 let
   closure = closureInfo {
     rootPaths = [
       drv
-      bash # the launcher cds into $PWD with this after chroot
+      # The launcher cds into $PWD with this after chroot. Non-interactive, so
+      # it is usually the same bash the program's own wrappers already use.
+      bashNonInteractive
     ];
   };
   # Static, so it runs on the host before anything from the image is available
   squashfuse = "${pkgsStatic.squashfuse}/bin/squashfuse_ll";
+  excludes = exclude ++ extraExclude;
+  excludeArgs = lib.optionalString (excludes != [ ]) "-wildcards -e ${lib.escapeShellArgs excludes}";
 in
 runCommand name
   {
@@ -38,7 +68,8 @@ runCommand name
   ''
     # Store paths at the image root, so it mounts directly at /nix/store
     mksquashfs $(cat ${closure}/store-paths) image.squashfs \
-      -keep-as-directory -all-root -no-xattrs -comp ${comp}
+      -keep-as-directory -all-root -no-xattrs -comp ${comp} -b ${blockSize} \
+      ${excludeArgs}
 
     cp ${squashfuse} fuse.bin
     chmod u+w fuse.bin
@@ -49,7 +80,7 @@ runCommand name
       --subst-var-by fuseOffset ${toString launcherSize} \
       --subst-var-by fuseBlocks $fuseBlocks \
       --subst-var-by imageOffset $(( ${toString launcherSize} + fuseBlocks * 4096 )) \
-      --subst-var-by bash ${bash}/bin/bash \
+      --subst-var-by bash ${bashNonInteractive}/bin/bash \
       --subst-var-by entry ${exe}
 
     size=$(stat -c %s launcher.sh)

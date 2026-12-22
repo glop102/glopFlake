@@ -27,6 +27,15 @@ if [[ -z ${NIXSQ_INNER:-} ]]; then
     userns=()
   else
     userns=(--map-root-user) # FUSE can be mounted from a user namespace
+    if ! unshare --map-root-user --mount true 2>/dev/null; then
+      cat >&2 <<'MSG'
+nixsq: cannot create a user namespace, which running as non-root needs.
+  Run as root, or allow unprivileged user namespaces on this host, e.g.
+  sysctl kernel.unprivileged_userns_clone=1 / user.max_user_namespaces > 0,
+  or kernel.apparmor_restrict_unprivileged_userns=0 on Ubuntu.
+MSG
+      exit 1
+    fi
   fi
   NIXSQ_INNER=1 NIXSQ_CWD=$PWD exec unshare "${userns[@]}" --mount --propagation private -- \
     "$BASH" "$self" "$@"
@@ -71,9 +80,53 @@ if ! "$fuse" -o ro,offset="$IMAGE_OFFSET" "$self" "$root/nix/store"; then
   exit 1
 fi
 
-# Not exec'd, so the trap can unmount everything after.
+# Host variables that would make the store's binaries load host code or data
+# (host libs and data are visible in the chroot, built against another glibc).
+for var in $(compgen -e LD_); do unset "$var"; done
+unset GCONV_PATH LOCPATH LOCALE_ARCHIVE \
+  PYTHONHOME PYTHONPATH PYTHONSTARTUP PERL5LIB PERLLIB RUBYLIB NODE_PATH \
+  GI_TYPELIB_PATH GIO_MODULE_DIR GDK_PIXBUF_MODULE_FILE \
+  FONTCONFIG_FILE FONTCONFIG_PATH MAGIC MAGICK_HOME MAGICK_CONFIGURE_PATH \
+  MAGICK_CODER_MODULE_PATH MAGICK_FILTER_MODULE_PATH
+
+# The program runs as a background child, not exec'd, so the EXIT trap can
+# unmount everything after, and so TERM/HUP sent to this launcher (kill,
+# systemd stop, timeout) are passed on to it. INT/QUIT from a terminal already
+# reach it through the process group; the launcher only outlives them.
+child=
+# shellcheck disable=SC2329 # invoked by traps
+forward() {
+  if [[ -n $child ]]; then
+    kill -s "$1" "$child" 2>/dev/null || true
+  else # nothing started yet: just stop (the EXIT trap unmounts)
+    exit $((128 + $(kill -l "$1")))
+  fi
+}
+trap 'forward TERM' TERM
+trap 'forward HUP' HUP
+trap : INT QUIT
+# bash starts background commands with INT/QUIT ignored; undo that so Ctrl-C
+# still works in the program (needs coreutils >= 8.31 for env --default-signal)
+sigreset=()
+if env --default-signal=INT,QUIT true 2>/dev/null; then
+  # shellcheck disable=SC2054 # one argument, the comma is env syntax
+  sigreset=(env --default-signal=INT,QUIT)
+fi
 set +e
 # shellcheck disable=SC2016 # expanded by the inner bash
-chroot "$root" "$BASH_IN_STORE" -c 'cd "$1" || exit 1; shift; exec "$@"' nixsq "$cwd" "$ENTRY" "$@"
+"${sigreset[@]}" chroot "$root" "$BASH_IN_STORE" -c 'cd "$1" || exit 1; shift; exec "$@"' \
+  nixsq "$cwd" "$ENTRY" "$@" &
+child=$!
+# wait returns early (status > 128) whenever a trapped signal arrives
+wait "$child"
 status=$?
+while kill -0 "$child" 2>/dev/null; do
+  wait "$child"
+  status=$?
+done
+# If the child was reaped between an interrupted wait and kill -0, this one
+# still has its real status; otherwise it says 127 (no such child)
+wait "$child" 2>/dev/null
+rc=$?
+((rc != 127)) && status=$rc
 exit "$status"
