@@ -36,8 +36,8 @@ nix build .#nixosConfigurations.erowiki.config.system.build.digitalOceanImage --
 ```
 
 Upload `erowiki-image/*.qcow2.gz` as a custom image in the DO control panel and
-create a droplet from it. DO asks for an ssh key, but the one that works is the
-one in `erowiki/default.nix`. Then install the secrets (below).
+create a droplet from it. DO asks for an ssh key, but the ones that work are
+those in `erowiki/default.nix`. Then install the secrets (below).
 
 Later deploys, built here and pushed:
 

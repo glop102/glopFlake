@@ -44,6 +44,7 @@
 
     users.users.root.openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA/rXzI73PlLHyWwQtEPIvqWxXhP0Nllvu2nWJl1chB0 glop102@genserver"
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINNtltlw0D92InyQtt6kU2Oo4HALAMusN7zAUbzvdhaU glop102@EVA-UNIT-2"
     ];
     services.openssh = {
       enable = true;
