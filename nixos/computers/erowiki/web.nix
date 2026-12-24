@@ -68,9 +68,15 @@ in
             # so links out in the world look like /index.php/Page and
             # /images/a/ab/File.png. The NixOS module serves scripts from /w/
             # and articles from /wiki/, so send the old shapes there.
-            # [^\r\n] rather than .: PCRE's . matches \r, and a decoded %0D in
-            # the path would otherwise be copied into the Location header.
-            "~ ^/index\\.php/([^\\r\\n]*)$".return = "301 /wiki/$1$is_args$args";
+            # Matched against $request_uri because it is still percent-encoded
+            # (and includes the query string). A location capture is decoded,
+            # which breaks titles containing ?, # or %.
+            "^~ /index.php/".extraConfig = ''
+              if ($request_uri ~ "^/index\.php/(.*)$") {
+                return 301 /wiki/$1;
+              }
+              return 404;
+            '';
             "~ ^/(index|api|load|rest|thumb|opensearch_desc|img_auth)\\.php$".return =
               "301 /w/$1.php$is_args$args";
             "^~ /images/".extraConfig = ''

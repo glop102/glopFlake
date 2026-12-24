@@ -121,6 +121,8 @@ in
       # so the move is a mysqldump + restore, never a copy of /var/lib/mysql.
       package = pkgs.mariadb_118;
       settings.mysqld = {
+        # The wiki and the backup job use the unix socket.
+        bind-address = "127.0.0.1";
         innodb_buffer_pool_size = "128M";
         key_buffer_size = "8M";
         aria_pagecache_buffer_size = "16M";

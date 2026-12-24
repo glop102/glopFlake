@@ -71,12 +71,19 @@ Copy them in as root. For a fresh install, put them under
 1. On the old host:
    `docker exec magicalcamp_database_1 mariadb-dump --single-transaction my_wiki > wiki.sql`
    plus `/root/docker/magicalcamp/images/`.
-2. On the new host: `mariadb mediawiki < wiki.sql` (the database is named
-   `mediawiki` now; a single-database dump has no `USE`, so it lands there).
+2. On the new host, load it into an empty database, so no tables from the
+   fresh 1.46 install are left for `update.php` to trip over (the database is
+   named `mediawiki` now; a single-database dump has no `USE`):
+
+   ```sh
+   systemctl stop phpfpm-mediawiki
+   mariadb -e 'DROP DATABASE mediawiki; CREATE DATABASE mediawiki'
+   mariadb mediawiki < wiki.sql
+   ```
 3. Copy `images/` into `/var/lib/mediawiki/uploads/` and
    `chown -R mediawiki:nginx` it.
 4. `systemctl restart mediawiki-init` runs `update.php` for the 1.43 -> 1.46
-   schema changes.
+   schema changes. Then `systemctl start phpfpm-mediawiki`.
 
 Old URLs (`/index.php/Page`, `/images/...`) redirect to the module's
 `/wiki/Page` and `/w/images/...` layout.
