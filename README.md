@@ -29,21 +29,25 @@ from the droplet metadata service at boot
 (`nixos/modules/digitalocean_network.nix`), so the same system goes onto a
 test droplet or production.
 
-Build the disk image (stock NixOS kernel, BIOS boot):
+Build the small base image, which has little more than ssh and nix on it:
 
 ```sh
-nix build .#nixosConfigurations.erowiki.config.system.build.digitalOceanImage --out-link erowiki-image
+nix build .#nixosConfigurations.do-base.config.system.build.digitalOceanImage --out-link do-base-image
 ```
 
-Upload `erowiki-image/*.qcow2.gz` as a custom image in the DO control panel and
-create a droplet from it. DO asks for an ssh key, but the ones that work are
-those in `erowiki/default.nix`. Then install the secrets (below).
+Upload `do-base-image/do-base.qcow2` as a custom image in the DO control panel
+and create a droplet from it. DO asks for an ssh key, but the ones that work are
+those in `do-base/droplet.nix`.
 
-Later deploys, built here and pushed:
+Then deploy erowiki, the same way for the first time and every later one. It is
+built here; the droplet downloads what it can from cache.nixos.org and only the
+rest is uploaded (`-C` compresses that):
 
 ```sh
-nixos-rebuild switch --flake .#erowiki --target-host root@<droplet-ip>
+NIX_SSHOPTS=-C nixos-rebuild switch --flake .#erowiki --target-host root@<droplet-ip> --use-substitutes
 ```
+
+After the first deploy, install the secrets (below).
 
 #### Secrets (by hand, not in the repo or the nix store)
 
@@ -55,8 +59,8 @@ In `/var/lib/mediawiki-secrets/`:
   from the old `LocalSettings.php` (changing the first or last one logs
   everyone out).
 
-They are not in the image, so `mediawiki-init` fails on the first boot. Copy
-both files in as root, then:
+They are not deployed, so `mediawiki-init` fails (and `nixos-rebuild` reports
+it) until they exist. Copy both files in as root, then:
 
 ```sh
 systemd-tmpfiles --create   # makes them root:nginx 0640, as every boot does

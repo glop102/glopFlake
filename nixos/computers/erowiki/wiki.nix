@@ -101,7 +101,7 @@ in
       max_execution_time = 300;
     };
 
-    # The secrets are copied in by hand as root after the first boot (see the
+    # The secrets are copied in by hand as root after the first deploy (see the
     # README); these fix up ownership on every boot. Root-owned with group
     # read, and deliberately not under /var/lib/mediawiki: tmpfiles refuses to
     # touch a root-owned file inside a directory another user owns, and the
