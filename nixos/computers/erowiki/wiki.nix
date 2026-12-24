@@ -101,14 +101,14 @@ in
       max_execution_time = 300;
     };
 
-    # The secrets are copied in by hand as root (nixos-anywhere --extra-files
-    # on a fresh install, before the mediawiki user exists); these fix up
-    # ownership on every boot. Root-owned with group read, and deliberately
-    # not under /var/lib/mediawiki: tmpfiles refuses to touch a root-owned
-    # file inside a directory another user owns, and the wiki only needs to
-    # read these, not change them. The group is nginx because that is the
-    # mediawiki user's group in the module (nginx can reach the wiki through
-    # the php-fpm socket anyway, so a separate group would add nothing).
+    # The secrets are copied in by hand as root after the first boot (see the
+    # README); these fix up ownership on every boot. Root-owned with group
+    # read, and deliberately not under /var/lib/mediawiki: tmpfiles refuses to
+    # touch a root-owned file inside a directory another user owns, and the
+    # wiki only needs to read these, not change them. The group is nginx
+    # because that is the mediawiki user's group in the module (nginx can reach
+    # the wiki through the php-fpm socket anyway, so a separate group would add
+    # nothing).
     systemd.tmpfiles.rules = [
       "d ${secretsDir} 0750 root nginx - -"
       "z ${secretsDir}/admin-password 0640 root nginx - -"

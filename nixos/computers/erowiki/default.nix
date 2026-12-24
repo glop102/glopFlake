@@ -1,18 +1,18 @@
 {
   lib,
+  modulesPath,
   ...
 }:
 # The erowiki DigitalOcean droplet: static landing page, the Foxtato Softworks
 # wiki, and the magicalcamp redirect. Nothing in here is specific to one
-# droplet, so the same system installs onto a test droplet or production.
+# droplet, so the same image boots a test droplet or production.
 #
-# nixpkgs' digital-ocean-config.nix is deliberately not imported. Nearly all
-# of it was either overridden here or replaced (initrd modules by the guest
-# kernel, addressing by do-network, grub's disk by disko); the few droplet
-# settings that were worth having are below.
+# nixpkgs' digital-ocean-image.nix provides the root filesystem (grown to fill
+# the disk at boot), grub, the virtio drivers, DO's metrics agent, and
+# system.build.digitalOceanImage, the image to upload.
 {
   imports = [
-    ./disk-config.nix
+    (modulesPath + "/virtualisation/digital-ocean-image.nix")
     ./web.nix
     ./wiki.nix
   ];
@@ -24,27 +24,23 @@
     # Addresses come from droplet metadata at boot; see
     # nixos/modules/digitalocean_network.nix.
     glopFlake.digitalOceanNetwork.enable = true;
-    glopFlake.virtioGuestKernel.enable = true;
+    # The nixpkgs DO module can also take ssh keys, an RNG seed and a whole new
+    # system config from metadata. Everything is baked in here instead.
+    virtualisation.digitalOcean = {
+      setSshKeys = false;
+      seedEntropy = false;
+      rebuildFromUserData = false;
+    };
+    # A virtio VM has no device that needs firmware blobs.
+    hardware.enableRedistributableFirmware = false;
 
-    # Droplets boot through SeaBIOS (legacy BIOS, GPT disk with a BIOS boot
-    # partition), the same as the Ubuntu image did.
+    # Droplets boot through legacy BIOS; custom images cannot use UEFI.
     glopFlake.uefiSystem = false;
 
     # DO's web Recovery Console is the VGA screen. The last console= is
     # /dev/console, where systemd and the emergency shell go, so tty0 comes
-    # last; kernel messages still go to both. Reboot on a kernel panic instead
-    # of sitting there until someone notices.
-    boot.kernelParams = [
-      "console=ttyS0"
-      "console=tty0"
-      "panic=1"
-    ];
-    # Resizing a droplet grows the disk; take the new space on next boot.
-    boot.growPartition = true;
-    fileSystems."/".autoResize = true;
-
-    # DO's metrics agent, for the droplet graphs in the control panel.
-    services.do-agent.enable = true;
+    # last (the DO module adds ttyS0); kernel messages still go to both.
+    boot.kernelParams = lib.mkAfter [ "console=tty0" ];
 
     users.users.root.openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA/rXzI73PlLHyWwQtEPIvqWxXhP0Nllvu2nWJl1chB0 glop102@genserver"

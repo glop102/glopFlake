@@ -29,21 +29,15 @@ from the droplet metadata service at boot
 (`nixos/modules/digitalocean_network.nix`), so the same system goes onto a
 test droplet or production.
 
-Build it, and the small kexec installer used to bootstrap it:
+Build the disk image (stock NixOS kernel, BIOS boot):
 
 ```sh
-nix build .#nixosConfigurations.erowiki.config.system.build.toplevel
-nix build .#nixosConfigurations.do-kexec.config.system.build.nixosAnywhereKexec --out-link kexec
+nix build .#nixosConfigurations.erowiki.config.system.build.digitalOceanImage --out-link erowiki-image
 ```
 
-Install onto a droplet running any Linux. This **wipes the whole disk**:
-
-```sh
-nix run github:nix-community/nixos-anywhere -- \
-  --kexec kexec/do-kexec.tar \
-  --flake .#erowiki \
-  --target-host root@<droplet-ip>
-```
+Upload `erowiki-image/*.qcow2.gz` as a custom image in the DO control panel and
+create a droplet from it. DO asks for an ssh key, but the one that works is the
+one in `erowiki/default.nix`. Then install the secrets (below).
 
 Later deploys, built here and pushed:
 
@@ -55,16 +49,19 @@ nixos-rebuild switch --flake .#erowiki --target-host root@<droplet-ip>
 
 In `/var/lib/mediawiki-secrets/`:
 
-- `admin-password`: only read by `install.php` on an empty database, but must
-  exist before the first boot's `mediawiki-init`.
+- `admin-password`: only read by `install.php` on an empty database.
 - `secrets.php`: `$wgSecretKey`, `$wgTurnstileSiteKey`,
   `$wgTurnstileSecretKey`, `$wgUpgradeKey` and `$wgAuthenticationTokenVersion`
   from the old `LocalSettings.php` (changing the first or last one logs
   everyone out).
 
-Copy them in as root. For a fresh install, put them under
-`var/lib/mediawiki-secrets/` in a directory and pass it to nixos-anywhere with
-`--extra-files`. tmpfiles makes them `root:nginx` 0640 at every boot.
+They are not in the image, so `mediawiki-init` fails on the first boot. Copy
+both files in as root, then:
+
+```sh
+systemd-tmpfiles --create   # makes them root:nginx 0640, as every boot does
+systemctl restart mediawiki-init
+```
 
 #### Moving the wiki over from the Docker setup
 
@@ -100,16 +97,6 @@ DO_NETWORK_DRY_RUN=1 do-network
 
 Firewall ports are opened by the service that listens on them (openssh opens
 22 itself, `web.nix` opens 80/443), not by the host or the network module.
-
-#### Kernel
-
-Both droplet systems use `glopFlake.virtioGuestKernel`
-(`nixos/modules/virtio_guest_kernel.nix`): upstream `defconfig` +
-`kvm_guest.config`, without nixpkgs' common config or its build-everything-as-a-
-module default, plus an explicit list of what NixOS needs. It is not in the
-binary cache, so it compiles locally after each nixpkgs bump. NixOS does not
-check kernel options for custom kernels, so a missing one only shows up at
-boot: test changes in a VM first.
 
 ### Setting up the playground image in a VM
 
