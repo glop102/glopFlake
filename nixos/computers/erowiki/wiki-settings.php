@@ -5,7 +5,9 @@
 
 $wgLogos = [ '1x' => "$wgResourceBasePath/images/logo.png" ];
 
-$wgEnableEmail = true;
+// Off until there is a way to send it: the droplet has no sendmail and $wgSMTP
+// is not set. The email settings below do nothing until this is true.
+$wgEnableEmail = false;
 $wgEnableUserEmail = false;
 $wgEmergencyContact = "webmaster@erowiki.net";
 $wgPasswordSender = "webmaster@erowiki.net";
@@ -43,12 +45,17 @@ $wgCaptchaClass = 'Turnstile';
 // link, or a junk article. New accounts may edit existing pages but cannot
 // create pages until autoconfirmed. Kept deliberately low to start; raise the
 // age/count if spam continues.
+// Rights add up across groups and '*' has createpage by default, so it has to be
+// turned off there as well as for 'user'.
+$wgGroupPermissions['*']['createpage'] = false;
 $wgGroupPermissions['user']['createpage'] = false;
 $wgGroupPermissions['autoconfirmed']['createpage'] = true;
 $wgAutoConfirmAge = 1 * 86400; // 1 day
 $wgAutoConfirmCount = 1;       // 1 edit
-// Captcha on page creation too; autoconfirmed users skip it (skipcaptcha).
+// Captcha on page creation too. Autoconfirmed users skip all captchas;
+// ConfirmEdit only exempts bots and sysops by default.
 $wgCaptchaTriggers['create'] = true;
+$wgGroupPermissions['autoconfirmed']['skipcaptcha'] = true;
 
 function makeFooterLink_Url( string $footerText, string $Url ) {
 	return \MediaWiki\Html\Html::element( 'a',
