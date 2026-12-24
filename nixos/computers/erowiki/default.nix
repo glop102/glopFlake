@@ -5,7 +5,7 @@
 # The erowiki DigitalOcean droplet: static landing page, the Foxtato Softworks
 # wiki, and the magicalcamp redirect. Nothing in here is specific to one
 # droplet, so the same system runs on a test droplet or production. It is
-# deployed over the do-base image; see the README.
+# deployed over do-base; see the README.
 {
   imports = [
     ../do-base/droplet.nix

@@ -75,8 +75,8 @@
               ./nixos/computers/erowiki
             ];
           };
-          # Minimal image to upload to DigitalOcean; the real system is then
-          # deployed over it.
+          # Minimal system to replace a droplet's stock OS with; the real one is
+          # then deployed over it.
           do-base = mkNixos {
             system = "x86_64-linux";
             specialArgs = { inherit flakeInputs; };

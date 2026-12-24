@@ -29,15 +29,17 @@ from the droplet metadata service at boot
 (`nixos/modules/digitalocean_network.nix`), so the same system goes onto a
 test droplet or production.
 
-Build the small base image, which has little more than ssh and nix on it:
+Create a droplet from a stock Ubuntu image with IPv6 on (DO does not allow IPv6
+on custom images), then replace Ubuntu with `do-base`, which has little more
+than ssh and nix on it. This **wipes the droplet** and reboots it. If it fails,
+rebuild the droplet from the DO control panel and run it again:
 
 ```sh
-nix build .#nixosConfigurations.do-base.config.system.build.digitalOceanImage --out-link do-base-image
+nix run .#nixosConfigurations.do-base.config.system.build.disk-overwrite-script -- root@<droplet-ip>
+ssh-keygen -R <droplet-ip>
 ```
 
-Upload `do-base-image/do-base.qcow2` as a custom image in the DO control panel
-and create a droplet from it. DO asks for an ssh key, but the ones that work are
-those in `do-base/droplet.nix`.
+From here on the ssh keys are the ones in `do-base/droplet.nix`.
 
 Then deploy erowiki, the same way for the first time and every later one. It is
 built here; the droplet downloads what it can from cache.nixos.org and only the

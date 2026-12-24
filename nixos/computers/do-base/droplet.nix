@@ -4,7 +4,7 @@
   ...
 }:
 # What every DigitalOcean droplet needs to boot and be reachable. Shared by the
-# do-base image and the systems deployed on top of it, so that switching from
+# do-base system and the ones deployed on top of it, so that switching from
 # one to the other does not touch the disk layout, network or ssh access.
 #
 # nixpkgs' digital-ocean-config.nix provides the root filesystem (by label,
@@ -27,7 +27,7 @@
     # A virtio VM has no device that needs firmware blobs.
     hardware.enableRedistributableFirmware = false;
 
-    # Droplets boot through legacy BIOS; custom images cannot use UEFI.
+    # Droplets boot through legacy BIOS.
     glopFlake.uefiSystem = false;
 
     # DO's web Recovery Console is the VGA screen. The last console= is
