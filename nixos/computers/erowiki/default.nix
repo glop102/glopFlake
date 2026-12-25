@@ -2,10 +2,7 @@
   lib,
   ...
 }:
-# The erowiki DigitalOcean droplet: static landing page, the Foxtato Softworks
-# wiki, and the magicalcamp redirect. Nothing in here is specific to one
-# droplet, so the same system runs on a test droplet or production. It is
-# deployed over do-base; see the README.
+# The erowiki DigitalOcean droplet: static landing page and the wiki
 {
   imports = [
     ../do-base/droplet.nix
@@ -26,8 +23,6 @@
       }
     ];
 
-    # Systems are built on genserver and pushed here, so the droplet's store
-    # only has to hold what is deployed.
     nix = {
       settings.auto-optimise-store = true;
       gc = {
@@ -36,6 +31,5 @@
         options = "--delete-older-than 14d";
       };
     };
-    boot.loader.grub.configurationLimit = lib.mkForce 5;
   };
 }

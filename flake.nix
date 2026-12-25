@@ -63,18 +63,6 @@
           mkNixos = nixpkgs.lib.nixosSystem;
         in
         {
-          # DigitalOcean droplet. Gets the shared modules but not the desktop
-          # profiles. Networking comes from droplet metadata at boot, so the
-          # same system runs on the test droplet and the production one.
-          erowiki = mkNixos {
-            system = "x86_64-linux";
-            specialArgs = { inherit flakeInputs; };
-            modules = [
-              { nixpkgs.overlays = (builtins.attrValues self.overlays); }
-              ./nixos/modules
-              ./nixos/computers/erowiki
-            ];
-          };
           # Minimal system to replace a droplet's stock OS with; the real one is
           # then deployed over it.
           do-base = mkNixos {
@@ -84,6 +72,15 @@
               { nixpkgs.overlays = (builtins.attrValues self.overlays); }
               ./nixos/modules
               ./nixos/computers/do-base
+            ];
+          };
+          erowiki = mkNixos {
+            system = "x86_64-linux";
+            specialArgs = { inherit flakeInputs; };
+            modules = [
+              { nixpkgs.overlays = (builtins.attrValues self.overlays); }
+              ./nixos/modules
+              ./nixos/computers/erowiki
             ];
           };
           playground = mkNixos {

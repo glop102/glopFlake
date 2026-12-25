@@ -18,8 +18,7 @@
     glopFlake.diskOverwriteScript = true;
     services.do-agent.enable = false;
 
-    # Nothing is ever evaluated or built on it: leave out nixpkgs' source and
-    # the tools for that. (Python stays: growpart's package needs it.)
+    # leave out nixpkgs' source and the tools for building
     nixpkgs.flake = {
       setNixPath = false;
       setFlakeRegistry = false;
