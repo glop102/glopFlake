@@ -71,10 +71,13 @@ systemctl restart mediawiki-init
 
 #### Moving the wiki over from the Docker setup
 
-1. On the old host:
+1. On the old host, set `$wgReadOnly = 'The wiki is moving to a new server.';`
+   in `LocalSettings.php` before taking the final snapshot. Keep the old wiki
+   read-only through the DNS cutover so edits and uploads don't get left behind.
+2. On the old host, take the database dump and copy the uploads:
    `docker exec magicalcamp_database_1 mariadb-dump --single-transaction my_wiki > wiki.sql`
    plus `/root/docker/magicalcamp/images/`.
-2. On the new host, load it into an empty database, so no tables from the
+3. On the new host, load it into an empty database, so no tables from the
    fresh 1.46 install are left for `update.php` to trip over (the database is
    named `mediawiki` now; a single-database dump has no `USE`):
 
@@ -83,9 +86,9 @@ systemctl restart mediawiki-init
    mariadb -e 'DROP DATABASE mediawiki; CREATE DATABASE mediawiki'
    mariadb mediawiki < wiki.sql
    ```
-3. Copy `images/` into `/var/lib/mediawiki/uploads/` and
+4. Copy the contents of `images/` into `/var/lib/mediawiki/uploads/` and
    `chown -R mediawiki:nginx` it.
-4. `systemctl restart mediawiki-init` runs `update.php` for the 1.43 -> 1.46
+5. `systemctl restart mediawiki-init` runs `update.php` for the 1.43 -> 1.46
    schema changes. Then `systemctl start phpfpm-mediawiki`.
 
 Old URLs (`/index.php/Page`, `/images/...`) redirect to the module's
