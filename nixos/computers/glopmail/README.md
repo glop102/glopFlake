@@ -4,7 +4,7 @@ Mail for glop.tech, webmail at `mail.glop.tech`, and a small static site.
 [nixos-mailserver](https://gitlab.com/simple-nixos-mailserver/nixos-mailserver)
 (SNM) sets up Postfix, Dovecot and rspamd; webmail is Roundcube.
 
-**Status:** tested in a VM, not deployed. The droplet still runs Ubuntu.
+**Status:** the move was rehearsed in a VM with the real mail; not deployed. The droplet still runs Ubuntu.
 
 Never commit passwords, password hashes, the DKIM key or the alias list.
 
@@ -40,7 +40,6 @@ send. No DNS changes are needed.
 
 Before the move:
 
-- Rehearse on a temporary droplet with a copy of the real mail.
 - Set up a scheduled off-server backup and restore from it once.
 - Check that the phone uses ports 993 and 465; 143 and 587 are gone.
 
@@ -68,11 +67,12 @@ the droplet.**
 
 ### 3. Restore, then deploy
 
-Restore first, so that the services start with the right files:
+Restore first, so that the services start with the right files. The old `.imap`
+folders are index clutter that the new Dovecot reports as broken mailboxes:
 
 ```sh
 new=root@glop.tech
-ssh $new 'mkdir -p /var/vmail && tar -C /var/vmail --strip-components=3 -xf - var/mail/vmail/glop.tech && chown -R 5000:5000 /var/vmail' < mail.tar
+ssh $new 'mkdir -p /var/vmail && tar -C /var/vmail --strip-components=3 --exclude=.imap -xf - var/mail/vmail/glop.tech && chown -R 5000:5000 /var/vmail' < mail.tar
 ssh $new 'mkdir -p /var/www && tar -C /var/www --strip-components=2 -xf - var/www/html/index.html var/www/html/images var/www/html/projects' < www.tar
 ssh $new 'mkdir -p /var/lib/mail-aliases && cat > /var/lib/mail-aliases/aliases' < aliases
 ssh $new 'umask 077; mkdir -p /var/lib/mail-secrets && cd /var/lib/mail-secrets && while read -r a h; do echo "$h" > "$a"; done' < password-hashes.tsv
