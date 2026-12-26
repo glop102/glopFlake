@@ -20,10 +20,6 @@ in
       443
     ];
 
-    # On a droplet that does not (yet) own the DNS names, validation simply
-    # fails and nginx keeps serving the self-signed placeholder certs the acme
-    # module generates. That droplet registers its own ACME account, so the
-    # failures do not count against the production account's limits.
     security.acme = {
       acceptTerms = true;
       defaults.email = "webmaster@glop.tech";
@@ -39,7 +35,7 @@ in
 
       virtualHosts = {
         # Landing page. Also the default server, so unknown Host headers and
-        # bare-IP requests land here, as they did under SWAG.
+        # bare-IP requests land here
         ${cfg.domain} = {
           default = true;
           serverAliases = [ "www.${cfg.domain}" ];
