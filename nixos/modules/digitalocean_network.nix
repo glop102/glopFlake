@@ -41,8 +41,6 @@ let
       # For testing:
       #   DO_NETWORK_DRY_RUN=1 do-network   show what would change, change nothing
       #   DO_METADATA_JSON=file             read a saved v1.json instead of curl
-      dry_run=''${DO_NETWORK_DRY_RUN:-0}
-
       if [[ -n "''${DO_METADATA_JSON:-}" ]]; then
         json=$(<"$DO_METADATA_JSON")
       else
@@ -60,77 +58,59 @@ let
         fi
       fi
 
-      field() { jq -r ".interfaces.public[0].$1 // empty" <<<"$json"; }
-      prefix_of() { # dotted netmask -> prefix length
-        local bits=0 octet
-        IFS=. read -ra octets <<<"$1"
-        for octet in "''${octets[@]}"; do
-          while ((octet > 0)); do
-            bits=$((bits + (octet & 1)))
-            octet=$((octet >> 1))
-          done
-        done
-        echo "$bits"
-      }
+      rendered=$(jq -er '
+        def present: . != null and . != "";
+        def prefix:
+          split(".")
+          | map({"255": 8, "254": 7, "252": 6, "248": 5, "240": 4,
+                 "224": 3, "192": 2, "128": 1, "0": 0}[.]
+                // error("invalid IPv4 netmask octet: \(.)"))
+          | add;
 
-      mac=$(field mac)
-      ipv4=$(field ipv4.ip_address)
-      ipv4_mask=$(field ipv4.netmask)
-      ipv4_gw=$(field ipv4.gateway)
-      ipv6=$(field ipv6.ip_address)
-      ipv6_prefix=$(field ipv6.cidr)
-      ipv6_gw=$(field ipv6.gateway)
-      anchor=$(field anchor_ipv4.ip_address)
-      anchor_mask=$(field anchor_ipv4.netmask)
-
-      if [[ -z "$mac" || -z "$ipv4" || -z "$ipv4_mask" || -z "$ipv4_gw" ]]; then
-        echo "metadata is missing the public IPv4 settings; keeping existing config" >&2
-        exit 1
-      fi
-
-      rendered=$(
-        echo "# Written by do-network.service from DigitalOcean metadata."
-        echo "# Edits are overwritten whenever the metadata disagrees."
-        echo "[Match]"
-        echo "MACAddress=$mac"
-        echo
-        echo "[Link]"
-        echo "RequiredForOnline=routable"
-        echo
-        echo "[Network]"
-        echo "Address=$ipv4/$(prefix_of "$ipv4_mask")"
-        echo "Gateway=$ipv4_gw"
-        if [[ -n "$ipv6" && -n "$ipv6_prefix" && -n "$ipv6_gw" ]]; then
-          echo "Address=$ipv6/$ipv6_prefix"
-          echo "Gateway=$ipv6_gw"
-        fi
-        # The anchor address is what reserved IPs are routed to.
-        if [[ -n "$anchor" && -n "$anchor_mask" ]]; then
-          echo "Address=$anchor/$(prefix_of "$anchor_mask")"
-        fi
-        jq -r '.dns.nameservers[]? | "DNS=" + .' <<<"$json"
-      )
+        .interfaces.public[0] as $nic
+        | $nic.ipv4 as $ipv4
+        | if ([$nic.mac, $ipv4.ip_address, $ipv4.netmask, $ipv4.gateway] | all(present)) then
+            "# Written by do-network.service from DigitalOcean metadata.",
+            "# Edits are overwritten whenever the metadata disagrees.",
+            "[Match]",
+            "MACAddress=\($nic.mac)",
+            "",
+            "[Link]",
+            "RequiredForOnline=routable",
+            "",
+            "[Network]",
+            "Address=\($ipv4.ip_address)/\($ipv4.netmask | prefix)",
+            "Gateway=\($ipv4.gateway)",
+            ($nic.ipv6
+             | select([.ip_address, .cidr, .gateway] | all(present))
+             | "Address=\(.ip_address)/\(.cidr)", "Gateway=\(.gateway)"),
+            # The anchor address is what reserved IPs are routed to.
+            ($nic.anchor_ipv4
+             | select([.ip_address, .netmask] | all(present))
+             | "Address=\(.ip_address)/\(.netmask | prefix)"),
+            (.dns.nameservers[]? | "DNS=" + .)
+          else
+            error("metadata is missing the public IPv4 settings; keeping existing config")
+          end
+      ' <<<"$json")
 
       if [[ "$(cat ${target} 2>/dev/null)" == "$rendered" ]]; then
         echo "network config unchanged"
-        changed=0
-      else
-        echo "network config for ${target}:"
-        diff -uN --label old --label new ${target} - <<<"$rendered" || true
-        changed=1
+        exit 0
       fi
 
-      if [[ "$dry_run" == 1 ]]; then
+      echo "network config for ${target}:"
+      diff -uN --label old --label new ${target} - <<<"$rendered" || true
+
+      if [[ "''${DO_NETWORK_DRY_RUN:-0}" == 1 ]]; then
         echo "dry run: not installing or reloading"
         exit 0
       fi
 
       # reload reconfigures every link whose .network file is new or changed.
       # Waiting for the address is systemd-networkd-wait-online's job.
-      if ((changed)); then
-        install -D -m 0644 /dev/stdin ${target} <<<"$rendered"
-        networkctl reload
-      fi
+      install -D -m 0644 /dev/stdin ${target} <<<"$rendered"
+      networkctl reload
     '';
   };
 in
