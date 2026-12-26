@@ -21,7 +21,7 @@
 
       boot.kernelParams = [ "boot.shell_on_fail" ];
       # This is essentially required for any major hardware like GPUs
-      hardware.enableRedistributableFirmware = true;
+      hardware.enableRedistributableFirmware = lib.mkDefault true;
     }
     (lib.mkIf config.glopFlake.uefiSystem {
       boot.loader = {

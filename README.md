@@ -3,6 +3,7 @@
 ### Layout
 
 - `nixos/computers/`: Per-host configuration.
+  - [erowiki deployment and migration](nixos/computers/erowiki/README.md)
 - `nixos/modules/`: Reusable NixOS modules.
 - `nixos/profiles/`: Optional groups of related configuration.
 - `pkgs/`: Local packages.
