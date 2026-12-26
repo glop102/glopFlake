@@ -28,9 +28,13 @@ in
     accounts = lib.genAttrs [ "glop102@glop.tech" "webmaster@glop.tech" "other@glop.tech" ] (name: {
       hashedPasswordFile = "/var/lib/mail-secrets/${name}";
     });
+    messageSizeLimit = 100 * 1024 * 1024;
     # Deliver user+tag to the inbox instead of a folder named "tag".
     lmtpSaveToDetailMailbox = false;
   };
+
+  # rspamd rejects anything over 50 MB as spam unless its own limit is raised too.
+  services.rspamd.locals."options.inc".text = "max_message = 110M;";
 
   # Aliases live in a file on the server, one "address destination" per line, so
   # they can change without a deploy. Accounts may send as their own aliases.
@@ -83,7 +87,6 @@ in
   networking.firewall.allowedTCPPorts = [
     80
     443
-    444
   ];
   services.nginx = {
     enable = true;
@@ -96,16 +99,6 @@ in
         forceSSL = true;
         root = "/var/www/html";
         locations."/webmail".return = "301 https://mail.glop.tech/";
-      };
-      # Replies with the caller's IPv6 address.
-      ip-echo = {
-        listen = [
-          {
-            addr = "[::]";
-            port = 444;
-          }
-        ];
-        locations."/".return = ''200 "$remote_addr\n"'';
       };
     };
   };
