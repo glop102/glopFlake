@@ -1,0 +1,92 @@
+# glopmail droplet
+
+Mail for glop.tech, webmail at `mail.glop.tech`, and a small static site.
+[nixos-mailserver](https://gitlab.com/simple-nixos-mailserver/nixos-mailserver)
+(SNM) sets up Postfix, Dovecot and rspamd; webmail is Roundcube.
+
+**Status:** tested in a VM, not deployed. The droplet still runs Ubuntu.
+
+Never commit passwords, password hashes, the DKIM key or the alias list.
+
+## Aliases
+
+Edit `/var/lib/mail-aliases/aliases` on the server, one per line:
+
+```
+shop@glop.tech glop102@glop.tech
+```
+
+Changes apply within seconds, without a deploy. To send as an alias from
+webmail, add it under Settings → Identities.
+
+## State on the server
+
+These are not in the configuration, so they need backing up:
+
+| Path | |
+|---|---|
+| `/var/vmail` | mail |
+| `/var/lib/mail-aliases/aliases` | aliases |
+| `/var/lib/mail-secrets/<address>` | password hash of each account, from `mkpasswd` |
+| `/var/dkim/glop.tech.mail.key` | DKIM key. **If it is missing, SNM makes a new one that does not match DNS.** |
+| `/var/lib/postgresql` | webmail identities and contacts |
+| `/var/www/html` | static site |
+
+## Moving over from Ubuntu
+
+Reuse the same droplet. It keeps its addresses and reverse DNS, and DigitalOcean
+blocks outbound SMTP on droplets by default, so a new one may not be able to
+send. No DNS changes are needed.
+
+Before the move:
+
+- Rehearse on a temporary droplet with a copy of the real mail.
+- Set up a scheduled off-server backup and restore from it once.
+- Check that the phone uses ports 993 and 465; 143 and 587 are gone.
+
+### 1. Stop mail and copy everything off
+
+Other servers queue mail and retry while this one is down.
+
+```sh
+old=root@glop.tech
+ssh $old systemctl stop postfix dovecot
+ssh $old 'tar -C / --numeric-owner -cf - var/mail' > mail.tar
+ssh $old 'tar -C / --numeric-owner -cf - var/www' > www.tar
+ssh $old 'tar -C / --numeric-owner -czf - etc root' > etc-and-root.tar.gz
+ssh $old 'mysql -BN servermail -e "SELECT source, destination FROM virtual_aliases WHERE source NOT LIKE \"@%\""' > aliases
+ssh $old 'mysql -BN servermail -e "SELECT email, password FROM virtual_users"' > password-hashes.tsv
+```
+
+Check that the files open, then take a DigitalOcean snapshot. Restoring it is the
+way back.
+
+### 2. Install do-base
+
+As in the [erowiki README](../erowiki/README.md#install-and-deploy). **This wipes
+the droplet.**
+
+### 3. Restore, then deploy
+
+Restore first, so that the services start with the right files:
+
+```sh
+new=root@glop.tech
+ssh $new 'mkdir -p /var/vmail && tar -C /var/vmail --strip-components=3 -xf - var/mail/vmail/glop.tech && chown -R 5000:5000 /var/vmail' < mail.tar
+ssh $new 'mkdir -p /var/www && tar -C /var/www --strip-components=2 -xf - var/www/html/index.html var/www/html/images var/www/html/projects' < www.tar
+ssh $new 'mkdir -p /var/lib/mail-aliases && cat > /var/lib/mail-aliases/aliases' < aliases
+ssh $new 'umask 077; mkdir -p /var/lib/mail-secrets && cd /var/lib/mail-secrets && while read -r a h; do echo "$h" > "$a"; done' < password-hashes.tsv
+tar -xzOf etc-and-root.tar.gz etc/opendkim/mail.private | ssh $new 'umask 077; mkdir -p /var/dkim && cat > /var/dkim/glop.tech.mail.key'
+
+NIX_SSHOPTS=-C nixos-rebuild switch --flake .#glopmail --target-host $new --use-substitutes
+```
+
+### 4. Check
+
+- `systemctl --failed` is empty and both sites have a valid certificate.
+- Old mail shows up on the phone and in webmail, and both can send.
+- Mail to an alias arrives, and mail to a made-up address is rejected.
+- A message to an outside account passes SPF, DKIM and DMARC there.
+- Remove the `/accounts.php` link from `index.html`.
+
+Once that has been stable, change SPF from `?all` to `~all`, then tighten DMARC.
