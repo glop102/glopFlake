@@ -45,11 +45,14 @@ $wgCaptchaClass = 'Turnstile';
 // link, or a junk article. New accounts may edit existing pages but cannot
 // create pages until autoconfirmed. Kept deliberately low to start; raise the
 // age/count if spam continues.
-// Rights add up across groups and '*' has createpage by default, so it has to be
-// turned off there as well as for 'user'.
+// Rights add up across groups. Both '*' and 'user' grant createpage and
+// createtalk by default; talk namespaces use createtalk instead of createpage.
 $wgGroupPermissions['*']['createpage'] = false;
 $wgGroupPermissions['user']['createpage'] = false;
 $wgGroupPermissions['autoconfirmed']['createpage'] = true;
+$wgGroupPermissions['*']['createtalk'] = false;
+$wgGroupPermissions['user']['createtalk'] = false;
+$wgGroupPermissions['autoconfirmed']['createtalk'] = true;
 $wgAutoConfirmAge = 1 * 86400; // 1 day
 $wgAutoConfirmCount = 1;       // 1 edit
 // Captcha on page creation too. Autoconfirmed users skip all captchas;
