@@ -76,9 +76,10 @@ Old URLs (`/index.php/Page`, `/images/...`) redirect to the module's
 
 ## Network
 
-`do-network.service` renders `/etc/systemd/network/10-do-public.network` from
-metadata and reloads networkd only when the result differs from what is
-there. To see what it would change without changing anything:
+NixOS configures IPv4 link-local so the droplet can reach the metadata service.
+`do-network.service` writes the public NIC's addresses, gateways, and DNS to
+`/etc/systemd/network/10-do-public.network.d/50-metadata.conf` and reloads
+networkd only when the drop-in changes. To preview the changes:
 
 ```sh
 DO_NETWORK_DRY_RUN=1 do-network

@@ -9,20 +9,24 @@
 # and writes them out as static config. This does the same for networkd, so
 # one system closure works on any droplet with no per-droplet values.
 #
-#   1. 90-do-bootstrap.network gives every NIC an IPv4 link-local address,
-#      which is enough to reach 169.254.169.254.
-#   2. do-network.service fetches /metadata/v1.json, writes the public NIC's
-#      config, and replaces /etc/systemd/network/10-do-public.network (and
-#      reloads networkd) only when it differs.
-#
-# The written file is a plain file in /etc, not one of the /etc/static links
-# NixOS manages, so later boots come up on the last-known addresses straight
-# away even if the metadata service is slow.
+# NixOS configures IPv4 link-local so networkd can reach 169.254.169.254
+# on first boot. do-network.service writes a drop-in for the public NIC
+# with the addresses, routes and DNS from metadata. The drop-in persists so
+# later boots can use the last-known settings while metadata is refreshed.
 #
 # Only addressing lives here. Firewall ports belong to whatever service
 # listens on them.
 let
-  target = "/etc/systemd/network/10-do-public.network";
+  publicNetwork = "10-do-public";
+  target = "/etc/systemd/network/${publicNetwork}.network.d/50-metadata.conf";
+  linkLocalNetwork = {
+    matchConfig.Type = "ether";
+    networkConfig = {
+      LinkLocalAddressing = "ipv4";
+      IPv6AcceptRA = false;
+    };
+    linkConfig.RequiredForOnline = "no";
+  };
 
   script = pkgs.writeShellApplication {
     name = "do-network";
@@ -94,10 +98,6 @@ let
         echo "RequiredForOnline=routable"
         echo
         echo "[Network]"
-        # Keeps 169.254.169.254 reachable on-link even if the addresses
-        # below are ever stale, so fresh values can always be fetched.
-        echo "LinkLocalAddressing=ipv4"
-        echo "IPv6AcceptRA=no"
         echo "Address=$ipv4/$(prefix_of "$ipv4_mask")"
         echo "Gateway=$ipv4_gw"
         if [[ -n "$ipv6" && -n "$ipv6_prefix" && -n "$ipv6_gw" ]]; then
@@ -128,7 +128,7 @@ let
       # reload reconfigures every link whose .network file is new or changed.
       # Waiting for the address is systemd-networkd-wait-online's job.
       if ((changed)); then
-        install -m 0644 /dev/stdin ${target} <<<"$rendered"
+        install -D -m 0644 /dev/stdin ${target} <<<"$rendered"
         networkctl reload
       fi
     '';
@@ -144,16 +144,11 @@ in
     };
     services.resolved.enable = true;
 
-    # Catch-all for any NIC without a better match: link-local only. Sorted
-    # after 10-do-public.network, so the public NIC uses that once it exists,
-    # and the private VPC NIC just sits here unused.
-    systemd.network.networks."90-do-bootstrap" = {
-      matchConfig.Type = "ether";
-      networkConfig = {
-        LinkLocalAddressing = "ipv4";
-        IPv6AcceptRA = false;
-      };
-      linkConfig.RequiredForOnline = "no";
+    systemd.network.networks = {
+      ${publicNetwork} = linkLocalNetwork;
+      # Once the drop-in narrows the public profile to one MAC, other NICs
+      # keep link-local only. This also lets us recover if the cached MAC is stale.
+      "90-do-bootstrap" = linkLocalNetwork;
     };
 
     systemd.services.do-network = {
@@ -163,7 +158,7 @@ in
         "network-online.target"
       ];
       # wait-online then holds network-online.target until the public NIC is
-      # routable (RequiredForOnline in the written file).
+      # routable (RequiredForOnline in the drop-in).
       before = [
         "systemd-networkd-wait-online.service"
         "network-online.target"
