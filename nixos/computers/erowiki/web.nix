@@ -49,6 +49,7 @@ in
           forceSSL = true;
           enableACME = true;
           globalRedirect = "foxtato-softworks.${cfg.domain}";
+          redirectCode = 308;
         };
 
         # The wiki vhost itself is created by services.mediawiki (wiki.nix);
@@ -56,6 +57,7 @@ in
         "foxtato-softworks.${cfg.domain}" = {
           forceSSL = true;
           enableACME = true;
+          redirectCode = 308;
           extraConfig = ''
             client_max_body_size 21M;
           '';
@@ -69,15 +71,14 @@ in
             # which breaks titles containing ?, # or %.
             "^~ /index.php/".extraConfig = ''
               if ($request_uri ~ "^/index\.php/(.*)$") {
-                return 301 /wiki/$1;
+                return 308 /wiki/$1;
               }
               return 404;
             '';
             "~ ^/(index|api|load|rest|thumb|opensearch_desc|img_auth)\\.php$".return =
-              "301 /w/$1.php$is_args$args";
-            "^~ /images/".extraConfig = ''
-              rewrite ^/images/(.*)$ /w/images/$1 permanent;
-            '';
+              "308 /w$request_uri";
+            "^~ /rest.php/".return = "308 /w$request_uri";
+            "^~ /images/".return = "301 /w$request_uri";
           };
         };
       };
