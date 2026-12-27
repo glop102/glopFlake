@@ -11,7 +11,7 @@ Never commit passwords, password hashes, the DKIM key or the alias list.
 ## TODO
 
 - **Backups:** there are none yet. Planned: to TerminalDogma over Tailscale,
-  which has to be set up first. [What to back up](#state-on-the-server).
+  which both ends have to [join](#tailscale) first. [What to back up](#state-on-the-server).
 - **Alias management:** something easier than editing the file over ssh, such as
   a small web page. It should need a password to list aliases, not only to change
   them.
@@ -29,6 +29,33 @@ shop@glop.tech glop102@glop.tech
 
 Changes apply within seconds, without a deploy. To send as an alias from
 webmail, add it under Settings → Identities.
+
+## Tailscale
+
+The droplet is a tailnet member and a
+[peer relay](https://tailscale.com/docs/features/peer-relay) on UDP 40000.
+Join it once after the first deploy; the login is kept in `/var/lib/tailscale`:
+
+```sh
+ssh root@glop.tech tailscale up --accept-dns=false
+```
+
+Then turn off key expiry for it in the admin console, or it drops off the
+tailnet when the key expires.
+
+Devices only use the relay if the tailnet policy lets them. Add this to `grants`,
+with the Tailscale IPs of the always-on machine and of glopmail:
+
+```json
+{
+  "src": ["<TerminalDogma IP>"],
+  "dst": ["<glopmail IP>"],
+  "app": { "tailscale.com/cap/relay": [] }
+}
+```
+
+`tailscale ping <device>` shows whether a connection is direct, through the peer
+relay, or through DERP.
 
 ## State on the server
 
