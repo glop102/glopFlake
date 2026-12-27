@@ -115,7 +115,7 @@ in
         serverAliases = [ "glop.tech" ];
         enableACME = true;
         forceSSL = true;
-        root = "/var/www/html";
+        root = flakeInputs.glop-www.legacyPackages.${pkgs.stdenv.hostPlatform.system}.glop-tech.webroot;
         locations."/webmail".return = "301 https://mail.glop.tech/";
       };
     };

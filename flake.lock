@@ -77,6 +77,26 @@
         "type": "github"
       }
     },
+    "glop-www": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798409265,
+        "narHash": "sha256-DpXqymzuyBPB7fkzLlKvDnDNHhhxyfABckSnX9D1+jk=",
+        "owner": "glop102",
+        "repo": "glop-www",
+        "rev": "cdb4b13dfa0ba35fa132830854ab0a897d1e4c8f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "glop102",
+        "repo": "glop-www",
+        "type": "github"
+      }
+    },
     "nixos-mailserver": {
       "inputs": {
         "blobs": "blobs",
@@ -119,6 +139,7 @@
     "root": {
       "inputs": {
         "disko": "disko",
+        "glop-www": "glop-www",
         "nixos-mailserver": "nixos-mailserver",
         "nixpkgs": "nixpkgs",
         "simplifiedVideoLibraryRenamer": "simplifiedVideoLibraryRenamer"

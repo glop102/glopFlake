@@ -30,6 +30,19 @@ shop@glop.tech glop102@glop.tech
 Changes apply within seconds, without a deploy. To send as an alias from
 webmail, add it under Settings → Identities.
 
+## Website
+
+The pages are in the [glop-www](https://github.com/glop102/glop-www) repo, and are
+deployed along with everything else. To publish a change, push it there, then:
+
+```sh
+nix flake update glop-www
+NIX_SSHOPTS=-C nixos-rebuild switch --flake .#glopmail --target-host root@glop.tech --use-substitutes
+```
+
+To deploy a local checkout without pushing it first, skip the update and add
+`--override-input glop-www path:../glop-www`.
+
 ## Tailscale
 
 The droplet is a tailnet member, an exit node and a
@@ -69,14 +82,13 @@ These are not in the configuration, so they need backing up:
 | `/var/lib/mail-secrets/<address>` | password hash of each account, from `mkpasswd` |
 | `/var/dkim/glop.tech.mail.key` | DKIM key. **If it is missing, SNM makes a new one that does not match DNS.** |
 | `/var/lib/postgresql` | webmail identities and contacts |
-| `/var/www/html` | static site |
 
 Until backups are scheduled, copy it all to the current directory by hand:
 
 ```sh
 (
   umask 077
-  ssh root@glop.tech 'tar -C / --numeric-owner -czf - var/vmail var/lib/mail-aliases var/lib/mail-secrets var/dkim var/www/html' > glopmail-$(date +%F).tar.gz
+  ssh root@glop.tech 'tar -C / --numeric-owner -czf - var/vmail var/lib/mail-aliases var/lib/mail-secrets var/dkim' > glopmail-$(date +%F).tar.gz
   ssh root@glop.tech 'runuser -u postgres -- pg_dump roundcube' > roundcube-$(date +%F).sql
 )
 ```
@@ -105,7 +117,6 @@ Other servers queue mail and retry while this one is down.
 old=root@glop.tech
 ssh $old systemctl stop postfix dovecot
 ssh $old 'tar -C / --numeric-owner -cf - var/mail' > mail.tar
-ssh $old 'tar -C / --numeric-owner -cf - var/www' > www.tar
 ssh $old 'tar -C / --numeric-owner -czf - etc root' > etc-and-root.tar.gz
 ssh $old 'mysql -BN servermail -e "SELECT source, destination FROM virtual_aliases WHERE source NOT LIKE \"@%\""' > aliases
 ssh $old 'mysql -BN servermail -e "SELECT email, password FROM virtual_users"' > password-hashes.tsv
@@ -127,7 +138,6 @@ folders are index clutter that the new Dovecot reports as broken mailboxes:
 ```sh
 new=root@glop.tech
 ssh $new 'mkdir -p /var/vmail && tar -C /var/vmail --strip-components=3 --exclude=.imap -xf - var/mail/vmail/glop.tech && chown -R 5000:5000 /var/vmail' < mail.tar
-ssh $new 'mkdir -p /var/www && tar -C /var/www --strip-components=2 -xf - var/www/html/index.html var/www/html/images var/www/html/projects' < www.tar
 ssh $new 'mkdir -p /var/lib/mail-aliases && cat > /var/lib/mail-aliases/aliases' < aliases
 ssh $new 'umask 077; mkdir -p /var/lib/mail-secrets && cd /var/lib/mail-secrets && while read -r a h; do echo "$h" > "$a"; done' < password-hashes.tsv
 tar -xzOf etc-and-root.tar.gz etc/opendkim/mail.private | ssh $new 'umask 077; mkdir -p /var/dkim && cat > /var/dkim/glop.tech.mail.key'

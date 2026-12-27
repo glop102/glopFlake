@@ -11,6 +11,10 @@
       url = "gitlab:simple-nixos-mailserver/nixos-mailserver";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    glop-www = {
+      url = "github:glop102/glop-www";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     simplifiedVideoLibraryRenamer = {
       url = "github:glop102/simplifiedVideoLibraryRenamer";
       inputs.nixpkgs.follows = "nixpkgs";
