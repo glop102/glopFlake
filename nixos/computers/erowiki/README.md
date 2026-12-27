@@ -5,6 +5,26 @@ Softworks wiki (MediaWiki + MariaDB), and the magicalcamp redirect. Addresses
 come from the [droplet metadata service](../../modules/digitalocean_network.nix)
 at boot, so the same configuration works on a test or production droplet.
 
+## TODO
+
+- **Receive mail for erowiki.net on [glopmail](../glopmail/README.md):** nothing
+  does today, although the wiki gives `webmaster@erowiki.net` as its contact. It
+  does not depend on the wiki move.
+  - Add `erowiki.net` to `mailserver.domains`, and `webmaster@erowiki.net` to the
+    alias file on the server.
+  - DNS for `erowiki.net`: MX `10 www.glop.tech.`, SPF `v=spf1 mx ~all`, DMARC
+    `v=DMARC1; p=none; rua=mailto:webmaster@glop.tech`, and DKIM at
+    `mail._domainkey` from `/var/dkim/erowiki.net.mail.txt`, which the first deploy
+    creates. Back up the key next to it, and add it to glopmail's README.
+  - No `mail.erowiki.net` is needed. Keep the current records until the old droplet
+    is gone, because its certificate includes that name.
+- **Send mail from the wiki:** it is off (`$wgEnableEmail`), so there are no
+  password resets. The current droplet cannot reach glopmail on 25, 465 or 587,
+  most likely because DigitalOcean blocks SMTP. Plan: have glopmail also accept
+  logins on another port, such as 2465 (test it from the droplet first), with a
+  `noreply@erowiki.net` account and `$wgSMTP` in `secrets.php`. Leave
+  `$wgEnableUserEmail` off, or spam accounts can send mail through it.
+
 ## Install and deploy
 
 Create a droplet from a stock Ubuntu image with IPv6 on (DO does not allow IPv6
