@@ -43,6 +43,19 @@ These are not in the configuration, so they need backing up:
 | `/var/lib/postgresql` | webmail identities and contacts |
 | `/var/www/html` | static site |
 
+Until backups are scheduled, copy it all to the current directory by hand:
+
+```sh
+(
+  umask 077
+  ssh root@glop.tech 'tar -C / --numeric-owner -czf - var/vmail var/lib/mail-aliases var/lib/mail-secrets var/dkim var/www/html' > glopmail-$(date +%F).tar.gz
+  ssh root@glop.tech 'runuser -u postgres -- pg_dump roundcube' > roundcube-$(date +%F).sql
+)
+```
+
+The copy is not encrypted and contains the DKIM key and password hashes.
+"File changed as we read it" only means that mail was in use during the copy.
+
 ## Moving over from Ubuntu
 
 Done on 2026-12-26; kept as a reference for rebuilding the droplet.
