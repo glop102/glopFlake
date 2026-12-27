@@ -39,9 +39,23 @@ bytes, so a 4K HEVC 10-bit remux can take longer than its runtime to verify
 
 `--retry STATUS` does not walk: it re-checks only the files under the given roots
 whose stored status is STATUS, straight from the DB. New files are not picked up
-(run a normal scan for those). Rows that no longer point at a regular file
-(deleted, walk-error directories, non-UTF-8 names stored escaped) are reported as
-`[retry skip]` and left as they are.
+(run a normal scan for those). Rows whose file no longer exists are marked `gone`
+and printed as `[gone]`; rows that exist but aren't a regular file (walk-error
+directories) are reported as `[retry skip]` and left as they are. A non-UTF-8 name
+(stored escaped) also reads as missing and is marked `gone`; the next normal scan
+re-adds it.
+
+`gone` rows are left out of the `report` table (it prints how many there are),
+and a normal scan re-checks a `gone` file if it comes back. To delete them from the DB:
+
+```sh
+./result/bin/nas-verify prune --db ~/nas-verify.sqlite            # every gone row
+./result/bin/nas-verify prune --db ~/nas-verify.sqlite /media/TerminalDogma/Video
+```
+
+`prune` only deletes rows already marked `gone`; it doesn't look at the filesystem.
+If a share wasn't mounted during a `--retry`, its files get marked `gone` too: check
+the count in `report` before pruning, or just run a normal scan to re-add them.
 
 Several scans (and `report`) can share one DB at the same time, e.g. one per
 pool: the DB runs in WAL mode and each result is committed on its own. Give them
@@ -77,7 +91,8 @@ Query the DB directly for anything else:
 Status: `ok`, `warn` (checker complained but the file may be usable — needs a human look),
 `fail` (damaged), `error` (contents could not be checked: checker crashed or timed
 out, encrypted, zero-byte file, unwalkable directory, mime detection failed),
-`unchecked` (no content checker for that type; file not read).
+`unchecked` (no content checker for that type; file not read),
+`gone` (file deleted, found by `--retry`; removed with `prune`).
 I/O errors on the pool are left to `zpool scrub`.
 
 Known blind spots: bit flips in uncompressed/unchecksummed data (ELF, raw

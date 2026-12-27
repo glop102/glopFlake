@@ -6,6 +6,7 @@ reportable.
 
   nas-verify scan  [opts] ROOT [ROOT...]
   nas-verify report [--db DB] [--failures] [--warnings]
+  nas-verify prune  [--db DB] [ROOT...]
 
 Status meanings:
   ok         content checker ran and was happy
@@ -14,6 +15,7 @@ Status meanings:
   error      contents could not be checked: checker crashed or timed out, file is
              encrypted or zero bytes, directory could not be walked, mime detection failed
   unchecked  no content checker for this type; the file is not read at all
+  gone       file no longer exists (found by --retry); delete these rows with `prune`
 """
 import argparse
 import concurrent.futures as cf
@@ -44,7 +46,7 @@ _tls = threading.local()
 # --------------------------------------------------------------------------
 # types
 
-Status = Literal["ok", "warn", "fail", "error", "unchecked"]
+Status = Literal["ok", "warn", "fail", "error", "unchecked", "gone"]
 STATUSES: tuple[Status, ...] = get_args(Status)
 
 
@@ -680,8 +682,10 @@ def retry_targets(db: sqlite3.Connection, roots: Sequence[str],
                   statuses: Sequence[Status]) -> Iterator[FileCheck]:
     """Files under roots whose stored status is in statuses, straight from the
     DB: no walk, so new files are not picked up. Rows whose path no longer
-    stats as a regular file (deleted, a walk-error directory, or a non-UTF-8
-    name stored escaped) are reported and skipped."""
+    exists are marked gone (for `prune`); rows that exist but are not a regular
+    file (a walk-error directory) or can't be stat'ed are reported and skipped.
+    A non-UTF-8 name stored escaped also reads as missing and gets marked gone;
+    the next normal scan re-adds it."""
     cond, params = under_roots(roots)
     marks = ",".join("?" * len(statuses))
     rows = db.execute(f"SELECT path FROM results WHERE {cond} AND status IN ({marks}) ORDER BY path",
@@ -689,6 +693,11 @@ def retry_targets(db: sqlite3.Connection, roots: Sequence[str],
     for (p,) in rows:
         try:
             st = os.lstat(p)
+        except FileNotFoundError:
+            db.execute("UPDATE results SET status='gone', detail='file no longer exists', checked_at=?"
+                       " WHERE path=?", [int(time.time()), p])
+            print(f"\r\033[K[gone] {p}", file=sys.stderr)
+            continue
         except OSError as e:
             print(f"\r\033[K[retry skip] {p}: {e.strerror}", file=sys.stderr)
             continue
@@ -710,7 +719,8 @@ def cmd_scan(args: argparse.Namespace) -> None:
     db = open_db(args.db)
     known: dict[str, tuple[int, int]] = {}
     if not args.recheck and not args.retry:
-        for p, s, m in db.execute("SELECT path,size,mtime FROM results"):
+        # gone rows are not "known": a file that comes back gets checked again
+        for p, s, m in db.execute("SELECT path,size,mtime FROM results WHERE status != 'gone'"):
             known[p] = (s, m)
 
     def save(r: FileResult) -> None:
@@ -806,7 +816,8 @@ def report(db: sqlite3.Connection, list_statuses: Sequence[Status] = (),
         SELECT mime, checker, COUNT(*), SUM(size),
                SUM(status='ok'), SUM(status='warn'), SUM(status='fail'),
                SUM(status='error'), SUM(status='unchecked')
-        FROM results WHERE {cond} GROUP BY mime, checker ORDER BY COUNT(*) DESC""", params).fetchall()
+        FROM results WHERE {cond} AND status != 'gone'
+        GROUP BY mime, checker ORDER BY COUNT(*) DESC""", params).fetchall()
     hdr = ("MIME", "CHECKER", "FILES", "SIZE", "OK", "WARN", "FAIL", "ERROR", "UNCHECKED")
     w = max([len(hdr[0])] + [len(r[0]) for r in rows])
     fmt = f"{{:<{w}}}  {{:<9}} {{:>8}} {{:>11}} {{:>8}} {{:>6}} {{:>6}} {{:>6}} {{:>9}}"
@@ -824,6 +835,9 @@ def report(db: sqlite3.Connection, list_statuses: Sequence[Status] = (),
         print(f"{tot[4]} failures / {tot[5]} errors. List them with: nas-verify report --failures")
     if tot[3]:
         print(f"{tot[3]} warnings. List them with: nas-verify report --warnings")
+    gone = db.execute(f"SELECT COUNT(*) FROM results WHERE {cond} AND status = 'gone'", params).fetchone()[0]
+    if gone:
+        print(f"{gone} rows marked gone (file deleted), not counted above. Remove them with: nas-verify prune")
     if list_statuses:
         marks = ",".join("?" * len(list_statuses))
         print()
@@ -832,6 +846,13 @@ def report(db: sqlite3.Connection, list_statuses: Sequence[Status] = (),
                 f" WHERE {cond} AND status IN ({marks}) ORDER BY status, mime, path",
                 [*params, *list_statuses]):
             print(f"[{stt.upper()}] {p}\n    {mime} via {chk}: {det}")
+
+
+def cmd_prune(db: sqlite3.Connection, roots: Sequence[str]) -> None:
+    """Delete rows marked gone. Does not look at the filesystem."""
+    cond, params = under_roots(roots)
+    n = db.execute(f"DELETE FROM results WHERE {cond} AND status = 'gone'", params).rowcount
+    print(f"pruned {n} gone rows")
 
 
 def main() -> None:
@@ -861,11 +882,17 @@ def main() -> None:
     r.add_argument("--warnings", action="store_true", help="list every warn")
     r.add_argument("roots", nargs="*", help="limit report to these path prefixes")
 
+    pr = sub.add_parser("prune", help="delete rows marked gone (by --retry); does not touch the filesystem")
+    pr.add_argument("--db", default="nas-verify.sqlite")
+    pr.add_argument("roots", nargs="*", help="limit to these path prefixes")
+
     args = ap.parse_args()
     if args.cmd == "scan":
         args.roots = [os.path.abspath(p) for p in args.roots]
         SETTINGS = Settings(threads=max(1, (os.cpu_count() or 4) // args.jobs), stall=args.stall)
         cmd_scan(args)
+    elif args.cmd == "prune":
+        cmd_prune(open_db(args.db), args.roots)
     else:
         db = open_db(args.db)
         listed: list[Status] = []
