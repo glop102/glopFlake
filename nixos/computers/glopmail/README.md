@@ -1,0 +1,115 @@
+# glopmail droplet
+
+Mail for glop.tech, webmail at `mail.glop.tech`, and a small static site.
+[nixos-mailserver](https://gitlab.com/simple-nixos-mailserver/nixos-mailserver)
+(SNM) sets up Postfix, Dovecot and rspamd; webmail is Roundcube.
+
+**Status:** running since 2026-12-26.
+
+Never commit passwords, password hashes, the DKIM key or the alias list.
+
+## TODO
+
+- **Backups:** there are none yet. Planned: to TerminalDogma over Tailscale,
+  which has to be set up first. [What to back up](#state-on-the-server).
+- **Alias management:** something easier than editing the file over ssh, such as
+  a small web page. It should need a password to list aliases, not only to change
+  them.
+- **SPF and DMARC:** once sending has been stable for a while, change SPF from
+  `?all` to `~all`, and later DMARC from `p=none` to `p=quarantine`. This makes
+  it harder for others to send as glop.tech.
+
+## Aliases
+
+Edit `/var/lib/mail-aliases/aliases` on the server, one per line:
+
+```
+shop@glop.tech glop102@glop.tech
+```
+
+Changes apply within seconds, without a deploy. To send as an alias from
+webmail, add it under Settings → Identities.
+
+## State on the server
+
+These are not in the configuration, so they need backing up:
+
+| Path | |
+|---|---|
+| `/var/vmail` | mail |
+| `/var/lib/mail-aliases/aliases` | aliases |
+| `/var/lib/mail-secrets/<address>` | password hash of each account, from `mkpasswd` |
+| `/var/dkim/glop.tech.mail.key` | DKIM key. **If it is missing, SNM makes a new one that does not match DNS.** |
+| `/var/lib/postgresql` | webmail identities and contacts |
+| `/var/www/html` | static site |
+
+Until backups are scheduled, copy it all to the current directory by hand:
+
+```sh
+(
+  umask 077
+  ssh root@glop.tech 'tar -C / --numeric-owner -czf - var/vmail var/lib/mail-aliases var/lib/mail-secrets var/dkim var/www/html' > glopmail-$(date +%F).tar.gz
+  ssh root@glop.tech 'runuser -u postgres -- pg_dump roundcube' > roundcube-$(date +%F).sql
+)
+```
+
+The copy is not encrypted and contains the DKIM key and password hashes.
+"File changed as we read it" only means that mail was in use during the copy.
+
+## Moving over from Ubuntu
+
+Done on 2026-12-26; kept as a reference for rebuilding the droplet.
+
+Reuse the same droplet. It keeps its addresses and reverse DNS, and DigitalOcean
+blocks outbound SMTP on droplets by default, so a new one may not be able to
+send. No DNS changes are needed.
+
+Before the move:
+
+- Set up a scheduled off-server backup and restore from it once.
+- Check that the phone uses ports 993 and 465; 143 and 587 are gone.
+
+### 1. Stop mail and copy everything off
+
+Other servers queue mail and retry while this one is down.
+
+```sh
+old=root@glop.tech
+ssh $old systemctl stop postfix dovecot
+ssh $old 'tar -C / --numeric-owner -cf - var/mail' > mail.tar
+ssh $old 'tar -C / --numeric-owner -cf - var/www' > www.tar
+ssh $old 'tar -C / --numeric-owner -czf - etc root' > etc-and-root.tar.gz
+ssh $old 'mysql -BN servermail -e "SELECT source, destination FROM virtual_aliases WHERE source NOT LIKE \"@%\""' > aliases
+ssh $old 'mysql -BN servermail -e "SELECT email, password FROM virtual_users"' > password-hashes.tsv
+```
+
+Check that the files open, then take a DigitalOcean snapshot. Restoring it is the
+way back.
+
+### 2. Install do-base
+
+As in the [erowiki README](../erowiki/README.md#install-and-deploy). **This wipes
+the droplet.**
+
+### 3. Restore, then deploy
+
+Restore first, so that the services start with the right files. The old `.imap`
+folders are index clutter that the new Dovecot reports as broken mailboxes:
+
+```sh
+new=root@glop.tech
+ssh $new 'mkdir -p /var/vmail && tar -C /var/vmail --strip-components=3 --exclude=.imap -xf - var/mail/vmail/glop.tech && chown -R 5000:5000 /var/vmail' < mail.tar
+ssh $new 'mkdir -p /var/www && tar -C /var/www --strip-components=2 -xf - var/www/html/index.html var/www/html/images var/www/html/projects' < www.tar
+ssh $new 'mkdir -p /var/lib/mail-aliases && cat > /var/lib/mail-aliases/aliases' < aliases
+ssh $new 'umask 077; mkdir -p /var/lib/mail-secrets && cd /var/lib/mail-secrets && while read -r a h; do echo "$h" > "$a"; done' < password-hashes.tsv
+tar -xzOf etc-and-root.tar.gz etc/opendkim/mail.private | ssh $new 'umask 077; mkdir -p /var/dkim && cat > /var/dkim/glop.tech.mail.key'
+
+NIX_SSHOPTS=-C nixos-rebuild switch --flake .#glopmail --target-host $new --use-substitutes
+```
+
+### 4. Check
+
+- `systemctl --failed` is empty and both sites have a valid certificate.
+- Old mail shows up on the phone and in webmail, and both can send.
+- Mail to an alias arrives, and mail to a made-up address is rejected.
+- A message to an outside account passes SPF, DKIM and DMARC there.

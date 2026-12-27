@@ -7,6 +7,10 @@
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nixos-mailserver = {
+      url = "gitlab:simple-nixos-mailserver/nixos-mailserver";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     nixgl = {
       url = "github:nix-community/nixGL";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -83,6 +87,15 @@
               { nixpkgs.overlays = (builtins.attrValues self.overlays); }
               ./nixos/modules
               ./nixos/computers/erowiki
+            ];
+          };
+          glopmail = mkNixos {
+            system = "x86_64-linux";
+            specialArgs = { inherit flakeInputs; };
+            modules = [
+              { nixpkgs.overlays = (builtins.attrValues self.overlays); }
+              ./nixos/modules
+              ./nixos/computers/glopmail
             ];
           };
           playground = mkNixos {
