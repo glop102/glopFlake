@@ -55,27 +55,77 @@ systemd-tmpfiles --create   # makes them root:nginx 0640, as every boot does
 systemctl restart mediawiki-init
 ```
 
+## Backups
+
+The database is dumped every night to `/var/backup/mysql/mediawiki.gz`, but that
+is on the droplet itself, only keeps the last night, and leaves out the uploads
+in `/var/lib/mediawiki/uploads` and the [secrets](#secrets). There is no
+off-server backup yet.
+
 ## Moving the wiki over from the Docker setup
 
-1. On the old host, set `$wgReadOnly = 'The wiki is moving to a new server.';`
-   in `LocalSettings.php` before taking the final snapshot. Keep the old wiki
-   read-only through the DNS cutover so edits and uploads don't get left behind.
-2. On the old host, take the database dump and copy the uploads:
-   `docker exec magicalcamp_database_1 mariadb-dump --single-transaction my_wiki > wiki.sql`
-   plus `/root/docker/magicalcamp/images/`.
-3. On the new host, load it into an empty database, so no tables from the
-   fresh 1.46 install are left for `update.php` to trip over (the database is
-   named `mediawiki` now; a single-database dump has no `USE`):
+Use a new droplet and leave the old one running, so that going back only takes a
+DNS change. Steps 2 to 4 can be rehearsed beforehand without step 1.
+
+```sh
+old=root@<old-ip>
+new=root@<new-ip>
+```
+
+1. A day ahead, lower the TTL of the A and AAAA records of `erowiki.net` and
+   `www.erowiki.net` (the wiki names are CNAMEs to `www`). [Deploy](#install-and-deploy)
+   the new droplet and [install the secrets](#secrets). Its certificates fail
+   until DNS points at it; that is expected.
+
+   On the day, make the old wiki read-only, and keep it that way so edits and
+   uploads don't get left behind. Append to the file rather than using an editor:
+   it is bind-mounted, and an editor may replace it with a new file that the
+   container does not see.
 
    ```sh
-   systemctl stop phpfpm-mediawiki
-   mariadb -e 'DROP DATABASE mediawiki; CREATE DATABASE mediawiki'
-   mariadb mediawiki < wiki.sql
+   ssh $old "echo \"\\\$wgReadOnly = 'The wiki is moving to a new server.';\" >> /root/docker/magicalcamp/LocalSettings.php"
    ```
-4. Copy the contents of `images/` into `/var/lib/mediawiki/uploads/` and
-   `chown -R mediawiki:nginx` it.
-5. `systemctl restart mediawiki-init` runs `update.php` for the 1.43 -> 1.46
-   schema changes. Then `systemctl start phpfpm-mediawiki`.
+
+   Check that a logged-in edit is refused, then take a DigitalOcean snapshot.
+2. Dump the database. Check that the last line says `Dump completed`: a failed
+   dump leaves an empty or partial file, and the next step drops the database.
+
+   ```sh
+   ssh $old "docker exec magicalcamp_database_1 sh -c 'MYSQL_PWD=\$MYSQL_PASSWORD exec mariadb-dump -u\$MYSQL_USER --single-transaction my_wiki'" > wiki.sql
+   tail -n 1 wiki.sql
+   ```
+
+   It contains password hashes and email addresses, so delete it afterwards.
+3. Load it into an empty database, so no tables from the fresh 1.46 install are
+   left for `update.php` to trip over (the database is named `mediawiki` now; a
+   single-database dump has no `USE`):
+
+   ```sh
+   ssh $new "systemctl stop phpfpm-mediawiki && mariadb -e 'DROP DATABASE mediawiki; CREATE DATABASE mediawiki'"
+   ssh $new mariadb mediawiki < wiki.sql
+   ```
+4. Copy the uploads, then let `mediawiki-init` run `update.php` for the
+   1.43 -> 1.46 schema changes:
+
+   ```sh
+   ssh $old 'tar -C /root/docker/magicalcamp/images -cf - .' | ssh $new 'tar -C /var/lib/mediawiki/uploads -xf - && chown -R mediawiki:nginx /var/lib/mediawiki/uploads'
+   ssh $new 'systemctl restart mediawiki-init && systemctl start phpfpm-mediawiki'
+   ```
+5. Before touching DNS, point the names at the new droplet in your own
+   `/etc/hosts` and accept the self-signed certificate. Check the logo, an
+   infobox, images, search, logging in, an edit, an upload, and an old
+   `/index.php/Page` link.
+6. Change the A **and** AAAA records of `erowiki.net` and `www.erowiki.net`, and
+   remove the `/etc/hosts` lines. Once the new addresses resolve, get the real
+   certificates instead of waiting for the daily timer:
+
+   ```sh
+   ssh $new 'systemctl start acme-order-renew-{erowiki.net,foxtato-softworks.erowiki.net,magicalcamp.erowiki.net}.service; systemctl --failed'
+   ```
+
+   Then sign up a test account, to check that Turnstile works.
+7. Keep the old droplet, still read-only, until the new one has run for a while.
+   Then delete it, and the unused `mail.erowiki.net` records.
 
 Old URLs (`/index.php/Page`, `/images/...`) redirect to the module's
 `/wiki/Page` and `/w/images/...` layout.
