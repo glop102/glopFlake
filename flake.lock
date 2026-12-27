@@ -84,11 +84,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798409265,
-        "narHash": "sha256-DpXqymzuyBPB7fkzLlKvDnDNHhhxyfABckSnX9D1+jk=",
+        "lastModified": 1798409784,
+        "narHash": "sha256-RYoOw1o2Aqxqf4XPN6aCOg+psUauMC2j1V1Tng8nQ84=",
         "owner": "glop102",
         "repo": "glop-www",
-        "rev": "cdb4b13dfa0ba35fa132830854ab0a897d1e4c8f",
+        "rev": "a3045794f40954c4f04ed80a11c0ea50cb578191",
         "type": "github"
       },
       "original": {

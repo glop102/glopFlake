@@ -1,6 +1,8 @@
 {
   config,
+  flakeInputs,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -41,7 +43,7 @@ in
           serverAliases = [ "www.${cfg.domain}" ];
           forceSSL = true;
           enableACME = true;
-          root = ./www;
+          root = flakeInputs.glop-www.legacyPackages.${pkgs.stdenv.hostPlatform.system}.erowiki-net.webroot;
         };
 
         # Old name for the wiki. Redirect everything, path included.

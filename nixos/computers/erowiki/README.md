@@ -30,6 +30,12 @@ NIX_SSHOPTS=-C nixos-rebuild switch --flake .#erowiki --target-host root@<drople
 
 After the first deploy, [install the secrets](#secrets).
 
+## Landing page
+
+It is in the [glop-www](https://github.com/glop102/glop-www) repo, and is deployed
+along with everything else. To publish a change, push it there, run
+`nix flake update glop-www` here, then deploy as above.
+
 ## Secrets
 
 Keep these in `/var/lib/mediawiki-secrets/` on the droplet, outside the
