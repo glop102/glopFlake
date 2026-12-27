@@ -18,12 +18,32 @@ at boot, so the same configuration works on a test or production droplet.
     creates. Back up the key next to it, and add it to glopmail's README.
   - No `mail.erowiki.net` is needed. Keep the current records until the old droplet
     is gone, because its certificate includes that name.
-- **Send mail from the wiki:** it is off (`$wgEnableEmail`), so there are no
-  password resets. The current droplet cannot reach glopmail on 25, 465 or 587,
-  most likely because DigitalOcean blocks SMTP. Plan: have glopmail also accept
-  logins on another port, such as 2465 (test it from the droplet first), with a
-  `noreply@erowiki.net` account and `$wgSMTP` in `secrets.php`. Leave
-  `$wgEnableUserEmail` off, or spam accounts can send mail through it.
+- **Join Tailscale**, with access locked down first: this is a public web server,
+  and the default policy lets every device reach every other one. Replace the
+  allow-all rule with these, and keep the relay grant from
+  [glopmail's README](../glopmail/README.md#tailscale):
+
+  ```json
+  "tagOwners": { "tag:erowiki": ["autogroup:admin"] },
+  "grants": [
+    { "src": ["autogroup:member"], "dst": ["*"], "ip": ["*"] },
+    { "src": ["tag:erowiki"], "dst": ["<glopmail Tailscale IP>"], "ip": ["tcp:465"] }
+  ]
+  ```
+
+  Join with `--advertise-tags=tag:erowiki`, then check that erowiki cannot reach
+  anything else on the tailnet.
+- **Send mail from the wiki**, through glopmail over Tailscale. It is off
+  (`$wgEnableEmail`), so there are no password resets. The current droplet cannot
+  reach glopmail on 25, 465 or 587 over the internet, most likely because
+  DigitalOcean blocks SMTP.
+  - Point `www.glop.tech` at glopmail's Tailscale IP with `networking.hosts`, so
+    that the name matches its certificate.
+  - Add a `noreply@erowiki.net` account on glopmail, and put `$wgSMTP` with its
+    password in `secrets.php`.
+  - Leave `$wgEnableUserEmail` off, or spam accounts can send mail through it.
+- **Off-server backups:** have TerminalDogma pull them over Tailscale, so that
+  erowiki needs no access to it. [What to back up](#backups).
 
 ## Install and deploy
 
