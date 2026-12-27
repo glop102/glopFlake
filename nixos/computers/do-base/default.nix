@@ -9,12 +9,12 @@
 {
   imports = [
     (modulesPath + "/profiles/minimal.nix")
-    ./droplet.nix
   ];
   config = {
     networking.hostName = "do-base";
     system.stateVersion = "26.05";
 
+    glopFlake.profile.droplet.enable = true;
     glopFlake.diskOverwriteScript = true;
     services.do-agent.enable = false;
 

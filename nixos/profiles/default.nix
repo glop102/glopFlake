@@ -1,8 +1,8 @@
 {
   imports = [
+    ./desktop.nix
     ./development.nix
+    ./droplet.nix
     ./games.nix
-    ./regreet.nix
-    ./sway.nix
   ];
 }

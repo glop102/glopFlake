@@ -5,11 +5,11 @@
   ...
 }:
 let
-  cfg = config.glopFlake.profile.sway;
+  cfg = config.glopFlake.desktop.sway;
 in
 {
-  options.glopFlake.profile.sway = {
-    enable = lib.mkEnableOption "the glopFlake Sway profile";
+  options.glopFlake.desktop.sway = {
+    enable = lib.mkEnableOption "the glopFlake Sway config";
     idle = {
       enable = lib.mkEnableOption "powering off the displays after a period of inactivity";
       screentimeout = lib.mkOption {

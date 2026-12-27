@@ -11,10 +11,6 @@
       url = "gitlab:simple-nixos-mailserver/nixos-mailserver";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    nixgl = {
-      url = "github:nix-community/nixGL";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     simplifiedVideoLibraryRenamer = {
       url = "github:glop102/simplifiedVideoLibraryRenamer";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -40,10 +36,6 @@
           nas-verify-bundle
           ;
       });
-      apps.x86_64-linux = import ./apps.nix {
-        pkgs = self.legacyPackages.x86_64-linux;
-        nixGL = flakeInputs.nixgl.packages.x86_64-linux.nixGLIntel;
-      };
       formatter = forAllSystems (
         system:
         let
@@ -77,6 +69,7 @@
             modules = [
               { nixpkgs.overlays = (builtins.attrValues self.overlays); }
               ./nixos/modules
+              ./nixos/profiles
               ./nixos/computers/do-base
             ];
           };
@@ -86,6 +79,7 @@
             modules = [
               { nixpkgs.overlays = (builtins.attrValues self.overlays); }
               ./nixos/modules
+              ./nixos/profiles
               ./nixos/computers/erowiki
             ];
           };
@@ -95,6 +89,7 @@
             modules = [
               { nixpkgs.overlays = (builtins.attrValues self.overlays); }
               ./nixos/modules
+              ./nixos/profiles
               ./nixos/computers/glopmail
             ];
           };
