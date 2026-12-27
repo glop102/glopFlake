@@ -77,6 +77,8 @@ in
     extraConfig = ''
       $config['imap_host'] = 'ssl://${config.mailserver.fqdn}';
       $config['smtp_host'] = 'ssl://${config.mailserver.fqdn}';
+      // log in as "name" instead of "name@glop.tech"
+      $config['username_domain'] = 'glop.tech';
     '';
   };
 
