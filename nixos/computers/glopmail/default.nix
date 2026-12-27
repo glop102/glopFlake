@@ -71,14 +71,19 @@ in
   services.resolved.enable = lib.mkForce false;
   services.unbound.enable = true;
 
-  # Also a peer relay, for tailnet devices that cannot reach each other directly.
-  # Which devices may use it is set in the tailnet policy; see the README.
+  # An exit node, and a peer relay for tailnet devices that cannot reach each
+  # other directly. Which devices may use the relay is set in the tailnet policy;
+  # see the README.
   services.tailscale = {
     enable = true;
     openFirewall = true;
     relayServerPort = 40000;
     # Keep using unbound; MagicDNS would replace it in resolv.conf.
-    extraSetFlags = [ "--accept-dns=false" ];
+    extraSetFlags = [
+      "--accept-dns=false"
+      "--advertise-exit-node"
+    ];
+    useRoutingFeatures = "server"; # IP forwarding, for the exit node
   };
 
   services.roundcube = {

@@ -32,16 +32,17 @@ webmail, add it under Settings → Identities.
 
 ## Tailscale
 
-The droplet is a tailnet member and a
+The droplet is a tailnet member, an exit node and a
 [peer relay](https://tailscale.com/docs/features/peer-relay) on UDP 40000.
 Join it once after the first deploy; the login is kept in `/var/lib/tailscale`:
 
 ```sh
-ssh root@glop.tech tailscale up --accept-dns=false
+ssh root@glop.tech tailscale up --accept-dns=false --advertise-exit-node
+ssh root@glop.tech systemctl restart tailscaled-set  # joining resets the relay port
 ```
 
-Then turn off key expiry for it in the admin console, or it drops off the
-tailnet when the key expires.
+Then, in the admin console, approve it as an exit node and turn off key expiry,
+or it drops off the tailnet when the key expires.
 
 Devices only use the relay if the tailnet policy lets them. Add this to `grants`,
 with the Tailscale IPs of the always-on machine and of glopmail:
