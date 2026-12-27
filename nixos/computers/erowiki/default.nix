@@ -1,15 +1,12 @@
-{
-  lib,
-  ...
-}:
 # The erowiki DigitalOcean droplet: static landing page and the wiki
 {
   imports = [
-    ../do-base/droplet.nix
     ./web.nix
     ./wiki.nix
   ];
   config = {
+    glopFlake.profile.droplet.enable = true;
+
     networking.hostName = "erowiki";
     system.stateVersion = "26.05";
     time.timeZone = "America/New_York";

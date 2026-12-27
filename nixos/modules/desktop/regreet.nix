@@ -5,10 +5,10 @@
   ...
 }:
 let
-  cfg = config.glopFlake.profile.regreet;
+  cfg = config.glopFlake.desktop.regreet;
 in
 {
-  options.glopFlake.profile.regreet.enable = lib.mkEnableOption "the glopFlake ReGreet profile";
+  options.glopFlake.desktop.regreet.enable = lib.mkEnableOption "the glopFlake ReGreet config";
   config = lib.mkIf cfg.enable (
     let
       swayConfig = pkgs.writeTextFile {

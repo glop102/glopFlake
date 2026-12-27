@@ -8,7 +8,6 @@
 - `nixos/modules/`: Reusable NixOS modules.
 - `nixos/profiles/`: Optional groups of related configuration.
 - `pkgs/`: Local packages.
-- `apps.nix`: Runnable flake applications.
 - `overlay.nix`: Package overrides and additions.
 
 ### TODO
@@ -27,33 +26,15 @@
 nix fmt
 ```
 
-### Setting up the playground image in a VM
+### Playground VM
 
-It is nice to have a VM that I can just try out random configs in and having the ability to start from scratch to keep things clean is great to have. Without going through the nixos handbook to install nixos, I have found some random resources online showing how to use this nixos-anywhere repo to do the install. It seems to be about the easiest solution to just drop an install onto a disk that follows some disko config.
-
-1. Make the ISO to boot in the VM
-  * nix build .#nixosConfigurations.playground.config.system.build.images.iso-installer --out-link iso
-1. Boot the VM with the iso above
-  * nix run .#playground-vm -- --iso iso/iso/*.iso
-  * The first run prompts for the maximum size of the persistent virtual disk
-1. From the installer shell, provision the disk and install the system
-  * sudo install-image
-1. Reboot into the installed system
-1. First boot, take care of a couple things
-  * change the user password
-
-Later boots do not need the installer image:
+`playground` is a throwaway system for trying out configs. Build its disk image
+and boot it with any UEFI VM:
 
 ```sh
-nix run .#playground-vm
+nix build .#nixosConfigurations.playground.config.system.build.images.raw-efi
 ```
 
-Alternatively, `nixos-anywhere` can provision and install the system over SSH:
-
-```sh
-nix run github:nix-community/nixos-anywhere -- \
-  --flake '.#playground' \
-  --target-host nixos@localhost \
-  --ssh-port 2222 \
-  --post-kexec-ssh-port 2222
-```
+The image in `result/` is read-only, so copy it somewhere writable first. Grow
+the copy with `truncate -s 40G <image>` for more space; the root filesystem fills
+the disk at boot. The login is `glop102` / `password`.

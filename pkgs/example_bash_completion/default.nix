@@ -1,6 +1,6 @@
 {
-rustPlatform,
-installShellFiles
+  rustPlatform,
+  installShellFiles,
 }:
 
 rustPlatform.buildRustPackage {

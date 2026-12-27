@@ -75,8 +75,7 @@ in
               }
               return 404;
             '';
-            "~ ^/(index|api|load|rest|thumb|opensearch_desc|img_auth)\\.php$".return =
-              "308 /w$request_uri";
+            "~ ^/(index|api|load|rest|thumb|opensearch_desc|img_auth)\\.php$".return = "308 /w$request_uri";
             "^~ /rest.php/".return = "308 /w$request_uri";
             "^~ /images/".return = "301 /w$request_uri";
           };

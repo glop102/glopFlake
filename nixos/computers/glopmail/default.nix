@@ -12,9 +12,10 @@ let
 in
 {
   imports = [
-    ../do-base/droplet.nix
     flakeInputs.nixos-mailserver.nixosModules.default
   ];
+
+  glopFlake.profile.droplet.enable = true;
 
   networking.hostName = "glopmail";
   system.stateVersion = "26.05";

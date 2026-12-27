@@ -18,7 +18,7 @@ nix run .#nixosConfigurations.do-base.config.system.build.disk-overwrite-script 
 ssh-keygen -R <droplet-ip>
 ```
 
-From here on the ssh keys are the ones in [`do-base/droplet.nix`](../do-base/droplet.nix).
+From here on the ssh keys are the ones in [`profiles/droplet.nix`](../../profiles/droplet.nix).
 
 Then deploy erowiki, the same way for the first time and every later one. It is
 built locally; the droplet downloads what it can from cache.nixos.org and only

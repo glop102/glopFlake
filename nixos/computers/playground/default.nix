@@ -1,25 +1,56 @@
-{ pkgs, ... }:
+{
+  modulesPath,
+  pkgs,
+  ...
+}:
+# A throwaway VM for trying out configs. See the README for building its disk.
 {
   imports = [
-    ./disk-config.nix
-    ./kernel.nix
-    ./network.nix
-    ./desktop.nix
+    (modulesPath + "/profiles/qemu-guest.nix")
   ];
   config = {
-    services.qemuGuest.enable = true;
+    networking.hostName = "playground";
+    system.stateVersion = "26.05";
 
-    environment.systemPackages = [ pkgs.vim-glop ];
+    # The layout of the raw-efi and qemu-efi images, so that nixos-rebuild also
+    # works from inside the VM.
+    fileSystems = {
+      "/" = {
+        device = "/dev/disk/by-label/nixos";
+        autoResize = true;
+        fsType = "ext4";
+      };
+      "/boot" = {
+        device = "/dev/disk/by-label/ESP";
+        fsType = "vfat";
+      };
+    };
+    boot.growPartition = true;
 
     glopFlake = {
       users.enable = true;
-      profile.games.enable = true;
       desktop.audio.enable = true;
     };
 
-    system.stateVersion = "26.05";
+    services = {
+      qemuGuest.enable = true;
+      openssh.enable = true;
+      resolved.enable = true;
+      desktopManager.plasma6.enable = true;
+      displayManager.sddm.enable = true;
+      displayManager.sddm.wayland.enable = true;
+    };
 
-    networking.hostName = "playground";
+    # Use systemd for networking
+    networking.useDHCP = false;
+    systemd.network = {
+      enable = true;
+      networks."40-ethernet" = {
+        matchConfig.Type = "ether";
+        networkConfig.DHCP = "yes";
+      };
+    };
 
+    environment.systemPackages = [ pkgs.vim-glop ];
   };
 }
