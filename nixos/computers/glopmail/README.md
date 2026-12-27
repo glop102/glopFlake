@@ -4,9 +4,20 @@ Mail for glop.tech, webmail at `mail.glop.tech`, and a small static site.
 [nixos-mailserver](https://gitlab.com/simple-nixos-mailserver/nixos-mailserver)
 (SNM) sets up Postfix, Dovecot and rspamd; webmail is Roundcube.
 
-**Status:** the move was rehearsed in a VM with the real mail; not deployed. The droplet still runs Ubuntu.
+**Status:** running since 2026-12-26.
 
 Never commit passwords, password hashes, the DKIM key or the alias list.
+
+## TODO
+
+- **Backups:** there are none yet. Planned: to TerminalDogma over Tailscale,
+  which has to be set up first. [What to back up](#state-on-the-server).
+- **Alias management:** something easier than editing the file over ssh, such as
+  a small web page. It should need a password to list aliases, not only to change
+  them.
+- **SPF and DMARC:** once sending has been stable for a while, change SPF from
+  `?all` to `~all`, and later DMARC from `p=none` to `p=quarantine`. This makes
+  it harder for others to send as glop.tech.
 
 ## Aliases
 
@@ -33,6 +44,8 @@ These are not in the configuration, so they need backing up:
 | `/var/www/html` | static site |
 
 ## Moving over from Ubuntu
+
+Done on 2026-12-26; kept as a reference for rebuilding the droplet.
 
 Reuse the same droplet. It keeps its addresses and reverse DNS, and DigitalOcean
 blocks outbound SMTP on droplets by default, so a new one may not be able to
@@ -87,6 +100,3 @@ NIX_SSHOPTS=-C nixos-rebuild switch --flake .#glopmail --target-host $new --use-
 - Old mail shows up on the phone and in webmail, and both can send.
 - Mail to an alias arrives, and mail to a made-up address is rejected.
 - A message to an outside account passes SPF, DKIM and DMARC there.
-- Remove the `/accounts.php` link from `index.html`.
-
-Once that has been stable, change SPF from `?all` to `~all`, then tighten DMARC.
