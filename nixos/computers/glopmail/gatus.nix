@@ -144,6 +144,16 @@ in
     };
   };
 
+  # Everything it checks here, and DNS, or the first checks fail and stay red until
+  # the next ones.
+  systemd.services.gatus.after = [
+    "unbound.service"
+    "postfix.service"
+    "dovecot.service"
+    "nginx.service"
+    "phpfpm-roundcube.service"
+  ];
+
   # A push has to carry a token. Nothing else needs it, so make one up each boot.
   systemd.services.gatus-push-token = {
     description = "Generate the token for pushing to Gatus";
