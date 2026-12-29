@@ -18,21 +18,8 @@ at boot, so the same configuration works on a test or production droplet.
     creates. Back up the key next to it, and add it to glopmail's README.
   - No `mail.erowiki.net` is needed. Keep the current records until the old droplet
     is gone, because its certificate includes that name.
-- **Join Tailscale**, with access locked down first: this is a public web server,
-  and the default policy lets every device reach every other one. Replace the
-  allow-all rule with these, and keep the relay grant from
-  [glopmail's README](../glopmail/README.md#tailscale):
-
-  ```json
-  "tagOwners": { "tag:erowiki": ["autogroup:admin"] },
-  "grants": [
-    { "src": ["autogroup:member"], "dst": ["*"], "ip": ["*"] },
-    { "src": ["tag:erowiki"], "dst": ["<glopmail Tailscale IP>"], "ip": ["tcp:465"] }
-  ]
-  ```
-
-  Join with `--advertise-tags=tag:erowiki`, then check that erowiki cannot reach
-  anything else on the tailnet.
+- **Join Tailscale**, with the same full access as the other machines. Turn off key
+  expiry in the admin console, or it drops off the tailnet when the key expires.
 - **Send mail from the wiki**, through glopmail over Tailscale. It is off
   (`$wgEnableEmail`), so there are no password resets. The current droplet cannot
   reach glopmail on 25, 465 or 587 over the internet, most likely because
@@ -42,8 +29,8 @@ at boot, so the same configuration works on a test or production droplet.
   - Add a `noreply@erowiki.net` account on glopmail, and put `$wgSMTP` with its
     password in `secrets.php`.
   - Leave `$wgEnableUserEmail` off, or spam accounts can send mail through it.
-- **Off-server backups:** have TerminalDogma pull them over Tailscale, so that
-  erowiki needs no access to it. [What to back up](#backups).
+- **Off-server backups:** have TerminalDogma pull them over Tailscale.
+  [What to back up](#backups).
 
 ## Install and deploy
 
