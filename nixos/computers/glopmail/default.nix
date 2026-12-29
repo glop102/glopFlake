@@ -13,6 +13,7 @@ in
 {
   imports = [
     flakeInputs.nixos-mailserver.nixosModules.default
+    ./gatus.nix
   ];
 
   glopFlake.profile.droplet.enable = true;
@@ -70,7 +71,17 @@ in
   # SNM needs a validating resolver, and DNS blocklists refuse queries from
   # DigitalOcean's shared ones.
   services.resolved.enable = lib.mkForce false;
-  services.unbound.enable = true;
+  services.unbound = {
+    enable = true;
+    # Tailnet names come from Tailscale's own resolver, which answers even though
+    # MagicDNS is off here.
+    settings.forward-zone = [
+      {
+        name = "ts.net.";
+        forward-addr = "100.100.100.100";
+      }
+    ];
+  };
 
   # An exit node, and a peer relay for tailnet devices that cannot reach each
   # other directly. Which devices may use the relay is set in the tailnet policy;

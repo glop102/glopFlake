@@ -15,7 +15,7 @@
 
 - Add Beszel for live metrics (CPU, RAM, disk) on glopmail, erowiki and
   TerminalDogma, with the hub on TerminalDogma.
-- Add Gatus to glopmail and erowiki for up/down checks and alerts. Each checks the
+- Add Gatus to ~~glopmail~~ and erowiki for up/down checks and alerts. Each checks the
   other's public services and its Gatus, and TerminalDogma.
 - Configure Sway idle and suspend locking.
 - Add flake checks for NixOS and Disko outputs.

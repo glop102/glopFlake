@@ -71,6 +71,17 @@ with the Tailscale IPs of the always-on machine and of glopmail:
 `tailscale ping <device>` shows whether a connection is direct, through the peer
 relay, or through DERP.
 
+## Monitoring
+
+[Gatus](https://github.com/TwiN/gatus) checks this host, erowiki and TerminalDogma
+every 5 minutes. The status page is at `http://glopmail:8080`, on the tailnet only.
+The checks are in [`gatus.nix`](gatus.nix), and changing them takes a deploy.
+
+A timer also pushes failed units, disk space and stuck outgoing mail to it just as
+often; `systemctl start gatus-push` does so right away.
+
+It does not send alerts yet, and nothing notices if this droplet itself goes down.
+
 ## State on the server
 
 These are not in the configuration, so they need backing up:
