@@ -1,9 +1,8 @@
 <?php
-// Wiki behaviour carried over from the Docker LocalSettings.php. The NixOS
-// mediawiki module writes the paths, database, uploads and secret key
-// settings; this file is required at the end of what it generates.
-
-$wgLogos = [ '1x' => "$wgResourceBasePath/images/logo.png" ];
+// Settings shared by every wiki on this host, mostly carried over from the Docker
+// LocalSettings.php. Loaded after the paths, database and secret key are set
+// (wiki.nix), and before the wiki's own settings file, if it has one, which can
+// override anything here. $erowikiSite has the wiki's options from wiki.nix.
 
 // Off until there is a way to send it: the droplet has no sendmail and $wgSMTP
 // is not set. The email settings below do nothing until this is true.
@@ -21,20 +20,33 @@ $wgUseInstantCommons = true;
 $wgShowExceptionDetails = false;
 $wgDeprecationReleaseLimit = "1.x";
 
-$wgRightsPage = "";
-$wgRightsUrl = "";
-$wgRightsText = "";
-$wgRightsIcon = "";
-
 $wgGroupPermissions['*']['edit'] = false;
 
-$wgDefaultSkin = "cosmos";
+$wgLogos = [ '1x' => $erowikiSite['logo'] ];
+$wgDefaultSkin = $erowikiSite['defaultSkin'];
+$wgHooks['SkinAddFooterLinks'][] = static function ( Skin $skin, string $key, array &$footerlinks ) use ( $erowikiSite ) {
+	if ( $key !== 'places' ) {
+		return;
+	}
+	foreach ( $erowikiSite['footerLinks'] as $link ) {
+		// "Patreon(MC)" becomes patreon_mc, which ends up in the HTML id.
+		$id = trim( preg_replace( '/[^a-z0-9]+/', '_', strtolower( $link['name'] ) ), '_' );
+		$footerlinks[$id] = \MediaWiki\Html\Html::element( 'a',
+			[
+				'href' => $link['url'],
+				'rel' => 'noreferrer noopener',
+			],
+			$link['name']
+		);
+	}
+};
+
 $wgVectorResponsive = true;
 $wgVectorDefaultSkinVersion = '2';
 $wgVectorShowSkinPreferences = true;
 
 // The module loads ConfirmEdit itself; this adds the Turnstile captcha
-// module. $wgTurnstileSiteKey / $wgTurnstileSecretKey come from secrets.php.
+// module. $wgTurnstileSiteKey / $wgTurnstileSecretKey come from the wiki's secrets file.
 wfLoadExtension( 'ConfirmEdit/Turnstile' );
 // Loading the module only makes it available. Without this ConfirmEdit keeps
 // its default, a trivial arithmetic question that spam bots solve.
@@ -59,21 +71,3 @@ $wgAutoConfirmCount = 1;       // 1 edit
 // ConfirmEdit only exempts bots and sysops by default.
 $wgCaptchaTriggers['create'] = true;
 $wgGroupPermissions['autoconfirmed']['skipcaptcha'] = true;
-
-function makeFooterLink_Url( string $footerText, string $Url ) {
-	return \MediaWiki\Html\Html::element( 'a',
-		[
-			'href' => $Url,
-			'rel' => 'noreferrer noopener',
-		],
-		$footerText
-	);
-}
-$wgHooks['SkinAddFooterLinks'][] = function ( Skin $skin, string $key, array &$footerlinks ) {
-	if ( $key === 'places' ) {
-		$footerlinks['discord'] = makeFooterLink_Url( "Discord", "https://discord.com/invite/t6WyVJz" );
-		$footerlinks['subscribestar_mc'] = makeFooterLink_Url( "SubscribeStar(MC)", "https://subscribestar.adult/magical-camp-games" );
-		$footerlinks['patreon_mc'] = makeFooterLink_Url( 'Patreon(MC)', 'https://www.patreon.com/HLFMagicalCamp' );
-		$footerlinks['kofi_lba'] = makeFooterLink_Url( 'Kofi(LBA)', 'https://ko-fi.com/W7W1JPDL' );
-	}
-};

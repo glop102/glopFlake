@@ -1,7 +1,7 @@
 # erowiki droplet
 
-This is the DigitalOcean host behind erowiki.net: the landing page, the Foxtato
-Softworks wiki (MediaWiki + MariaDB), and the magicalcamp redirect. Addresses
+This is the DigitalOcean host behind erowiki.net: the landing page, the wikis
+(MediaWiki + MariaDB; only Foxtato Softworks so far), and the magicalcamp redirect. Addresses
 come from the [droplet metadata service](../../modules/digitalocean_network.nix)
 at boot, so the same configuration works on a test or production droplet.
 
@@ -27,7 +27,7 @@ at boot, so the same configuration works on a test or production droplet.
   - Point `www.glop.tech` at glopmail's Tailscale IP with `networking.hosts`, so
     that the name matches its certificate.
   - Add a `noreply@erowiki.net` account on glopmail, and put `$wgSMTP` with its
-    password in `secrets.php`.
+    password in each wiki's [secrets](#secrets) file.
   - Leave `$wgEnableUserEmail` off, or spam accounts can send mail through it.
 - **Off-server backups:** have TerminalDogma pull them over Tailscale.
   [What to back up](#backups).
@@ -63,30 +63,76 @@ It is in the [glop-www](https://github.com/glop102/glop-www) repo, and is deploy
 along with everything else. To publish a change, push it there, run
 `nix flake update glop-www` here, then deploy as above.
 
+## Wikis
+
+Each wiki is a directory in [`wikis/`](wikis) and a subdomain of the same name.
+They share one MediaWiki, so the version, extensions and installed skins are the
+same for all of them ([`wiki.nix`](wiki.nix)), as are the settings in
+[`wiki-common.php`](wiki-common.php). The database, uploads, accounts, secrets and
+the options in `wikis/<name>/default.nix` are separate.
+
+They also share one PHP service, which only starts once every wiki is set up
+correctly. If one has a [secret](#secrets) missing or fails its database update,
+**all of them stay down** (502) until it is fixed, while the landing page keeps
+working. `journalctl -u mediawiki-init` says what is wrong.
+
+To add one called `example`:
+
+1. Create `wikis/example/default.nix`:
+
+   ```nix
+   {
+     erowiki.wikis.example = {
+       siteName = "Example Wiki";
+     };
+   }
+   ```
+
+   `logo`, `defaultSkin` and `footerLinks` are optional. For anything else, point
+   `settings` at a PHP file, starting with `<?php`. All the options are in
+   [`wiki.nix`](wiki.nix).
+
+2. Add `./wikis/example` to the imports in [`default.nix`](default.nix), and
+   `git add` the new files, or the flake does not see them.
+3. Allow the hostname in Cloudflare Turnstile, and copy its [secrets](#secrets)
+   file to the droplet. Do this before deploying, or the other wikis go down too.
+4. Point `example.erowiki.net` at the droplet in DNS, then
+   [deploy](#install-and-deploy). This creates the database and an `admin` account,
+   with its password in `/var/lib/mediawiki/example/admin-password`.
+5. Add it to the checks in glopmail's [`gatus.nix`](../glopmail/gatus.nix).
+
+Maintenance scripts need to be told which wiki to use:
+`mediawiki-run showSiteStats --wiki example`.
+
 ## Secrets
 
-Keep these in `/var/lib/mediawiki-secrets/` on the droplet, outside the
-repository and the Nix store:
+Keep these in `/var/lib/mediawiki-secrets/<wiki>.php` on the droplet, outside the
+repository and the Nix store. It is a PHP file, starting with `<?php`:
 
-- `admin-password`: only read by `install.php` on an empty database.
-- `secrets.php`: `$wgSecretKey`, `$wgTurnstileSiteKey`,
-  `$wgTurnstileSecretKey`, `$wgUpgradeKey` and `$wgAuthenticationTokenVersion`
-  from the old `LocalSettings.php` (changing the first or last one logs
-  everyone out).
+- `$wgTurnstileSiteKey` and `$wgTurnstileSecretKey`: the captcha does not work
+  without them, so nobody could sign up.
+- For `foxtato-softworks`, also `$wgSecretKey`, `$wgUpgradeKey` and
+  `$wgAuthenticationTokenVersion` from the old `LocalSettings.php` (changing the
+  first or last one logs everyone out). A new wiki gets its own `$wgSecretKey`.
 
-They are not deployed, so `mediawiki-init` fails (and `nixos-rebuild` reports
-it) until they exist. Copy both files in as root, then:
+Every one of these has to be set (`requiredSecrets` in the wiki's options), or no
+wiki starts. They are not deployed, so the first deploy to a new droplet reports
+that `mediawiki-init` failed; that is expected. Copy the file in as root, then:
 
 ```sh
-systemd-tmpfiles --create   # makes them root:nginx 0640, as every boot does
-systemctl restart mediawiki-init
+systemd-tmpfiles --create         # makes it root:mediawiki 0640, as every boot does
+systemctl start phpfpm-mediawiki  # runs mediawiki-init first if it has not succeeded
 ```
+
+For a wiki that is not deployed yet, only copy the file in: the deploy does the
+rest.
 
 ## Backups
 
-The database is dumped every night to `/var/backup/mysql/mediawiki.gz`, but that
+Each database is dumped every night to `/var/backup/mysql/wiki_<name>.gz`, but that
 is on the droplet itself, only keeps the last night, and leaves out the uploads
-in `/var/lib/mediawiki/uploads` and the [secrets](#secrets). There is no
+in `/var/lib/mediawiki/<wiki>/uploads`, the generated `/var/lib/mediawiki/secret.key`
+and the [secrets](#secrets). There is no
 off-server backup yet.
 
 ## Moving the wiki over from the Docker setup
@@ -101,8 +147,8 @@ new=root@<new-ip>
 
 1. A day ahead, lower the TTL of the A and AAAA records of `erowiki.net` and
    `www.erowiki.net` (the wiki names are CNAMEs to `www`). [Deploy](#install-and-deploy)
-   the new droplet and [install the secrets](#secrets). Its certificates fail
-   until DNS points at it; that is expected.
+   the new droplet and [install the secrets](#secrets); the wiki does not start
+   before that. Its certificates fail until DNS points at it; that is expected.
 
    On the day, make the old wiki read-only, and keep it that way so edits and
    uploads don't get left behind. Append to the file rather than using an editor:
@@ -124,18 +170,18 @@ new=root@<new-ip>
 
    It contains password hashes and email addresses, so delete it afterwards.
 3. Load it into an empty database, so no tables from the fresh 1.46 install are
-   left for `update.php` to trip over (the database is named `mediawiki` now; a
-   single-database dump has no `USE`):
+   left for `update.php` to trip over (the database is named `wiki_foxtato_softworks`
+   now; a single-database dump has no `USE`):
 
    ```sh
-   ssh $new "systemctl stop phpfpm-mediawiki && mariadb -e 'DROP DATABASE mediawiki; CREATE DATABASE mediawiki'"
-   ssh $new mariadb mediawiki < wiki.sql
+   ssh $new "systemctl stop phpfpm-mediawiki && mariadb -e 'DROP DATABASE wiki_foxtato_softworks; CREATE DATABASE wiki_foxtato_softworks'"
+   ssh $new mariadb wiki_foxtato_softworks < wiki.sql
    ```
 4. Copy the uploads, then let `mediawiki-init` run `update.php` for the
    1.43 -> 1.46 schema changes:
 
    ```sh
-   ssh $old 'tar -C /root/docker/magicalcamp/images -cf - .' | ssh $new 'tar -C /var/lib/mediawiki/uploads -xf - && chown -R mediawiki:nginx /var/lib/mediawiki/uploads'
+   ssh $old 'tar -C /root/docker/magicalcamp/images -cf - .' | ssh $new 'tar -C /var/lib/mediawiki/foxtato-softworks/uploads -xf - && chown -R mediawiki:mediawiki /var/lib/mediawiki/foxtato-softworks/uploads'
    ssh $new 'systemctl restart mediawiki-init && systemctl start phpfpm-mediawiki'
    ```
 5. Before touching DNS, point the names at the new droplet in your own

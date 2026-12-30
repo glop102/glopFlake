@@ -1,8 +1,9 @@
-# The erowiki DigitalOcean droplet: static landing page and the wiki
+# The erowiki DigitalOcean droplet: static landing page and the wikis
 {
   imports = [
     ./web.nix
     ./wiki.nix
+    ./wikis/foxtato-softworks
   ];
   config = {
     glopFlake.profile.droplet.enable = true;
